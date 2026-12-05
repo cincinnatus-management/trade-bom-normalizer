@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade BOM Normalizer — clean contractor takeoffs into ERP-ready quote lines</title>
+<meta name="description" content="Free, client-side tool for electrical, low-voltage and HVAC supply houses and estimators. Normalize messy contractor BOMs (mixed units, duplicates, pack sizes, waste) and export Eclipse, Prophet 21, Accubid or ConEst-ready CSV. Nothing is uploaded.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Free &middot; client-side &middot; nothing uploaded</p>
+    <h1>Trade BOM Normalizer</h1>
+    <p class="lede">Contractors send messy takeoffs: <code>3 C</code>, <code>125FT</code>, <code>2-1/2 M</code>, the same conduit listed twice by room. Paste it in, get clean, ERP-ready quote lines with your pack sizes, waste factors and SKU aliases applied.</p>
+    <div class="cta">
+      <a href="#app" class="btn">Open the tool</a>
+      <a href="#white-label" class="btn ghost">White-label for your supply house</a>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs wrap">
+  <a href="#app">Normalizer</a>
+  <a href="#aliases">SKU aliases</a>
+  <a href="#exports">ERP exports</a>
+  <a href="#white-label">White-label</a>
+</nav>
+
+<main class="wrap">
+  <section id="app" class="card">
+    <h2>1. Paste or load the takeoff</h2>
+    <p class="muted">CSV or TSV, with or without a header. Column names like <em>Item #</em>, <em>Qty</em>, <em>UOM</em>, <em>Room</em> are detected automatically.</p>
+    <div class="toolbar">
+      <label class="file">Load file <input type="file" id="fileInput" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
+      <button id="sampleBtn" class="btn small">Load sample</button>
+      <button id="clearBtn" class="btn small ghost">Clear</button>
+      <span id="fileName" class="muted"></span>
+    </div>
+    <textarea id="input" rows="10" placeholder='Item #,Item Description,Order Qty,UOM,Room&#10;L1,3/4" EMT CONDUIT,125,FT,2ND FLOOR&#10;L2,THHN #12 BLACK,3,C,PANEL A'></textarea>
+
+    <h2>2. Choose trade profile</h2>
+    <div class="row">
+      <label>Trade
+        <select id="trade">
+          <option value="electrical">Commercial Electrical (EMT 10 ft, THHN 250 ft coils, 10% length waste)</option>
+          <option value="low_voltage">Low Voltage / Structured Cabling (Cat6 1,000 ft boxes, 10% waste)</option>
+          <option value="hvac">HVAC / Sheet Metal (10% waste)</option>
+        </select>
+      </label>
+      <label>Waste
+        <select id="waste">
+          <option value="profile">Profile default</option>
+          <option value="none">No waste</option>
+          <option value="double">Double (rough-in + extras)</option>
+        </select>
+      </label>
+      <button id="run" class="btn">Normalize</button>
+    </div>
+
+    <h2>3. Review normalized lines</h2>
+    <div id="out"><p class="muted">Paste a BOM or load a file to begin.</p></div>
+  </section>
+
+  <section id="aliases" class="card">
+    <h2>Vendor SKU aliases <span class="pill" id="aliasCount">0</span></h2>
+    <p class="muted">Map contractor part numbers to <em>your</em> stock numbers so exports drop straight into your ERP. Saved in this browser. Export to CSV/JSON so the table survives a cache clear or moves to another machine.</p>
+    <div class="row">
+      <input id="aliasPn" placeholder="Contractor part # (e.g. EMT-075)">
+      <span aria-hidden="true">&rarr;</span>
+      <input id="aliasSku" placeholder="Your SKU (e.g. 34-075-EMT)">
+      <button id="aliasAdd" class="btn small">Add</button>
+      <label class="file">Import catalog CSV <input type="file" id="aliasImport" accept=".csv,.tsv,.txt"></label>
+      <label class="file">Restore JSON <input type="file" id="aliasImportJson" accept=".json"></label>
+      <button id="aliasExport" class="btn small ghost">Export CSV</button>
+      <button id="aliasExportJson" class="btn small ghost">Backup JSON</button>
+    </div>
+    <p id="aliasImportMsg" class="muted small"></p>
+    <table class="grid small"><thead><tr><th>Contractor part #</th><th></th><th>Your SKU</th><th></th></tr></thead><tbody id="aliasRows"></tbody></table>
+  </section>
+
+  <section id="exports" class="card">
+    <h2>4. Export</h2>
+    <div class="row">
+      <label>Template
+        <select id="template">
+          <option value="generic">Generic RFQ CSV</option>
+          <option value="eclipse">Epicor Eclipse quote import</option>
+          <option value="p21">Epicor Prophet 21 quote import</option>
+          <option value="accubid">Accubid material import</option>
+          <option value="conest">ConEst intelligence import</option>
+        </select>
+      </label>
+      <button id="dlErp" class="btn small">Download ERP CSV</button>
+      <button id="dlFull" class="btn small ghost">Download full normalized CSV</button>
+    </div>
+    <p class="muted small">Import column layouts vary by installation. If your system needs different columns, use the full normalized CSV and map it once in your ERP's import wizard.</p>
+    <textarea id="exportText" rows="8" readonly aria-label="ERP export preview"></textarea>
+    <h3>RFQ text for a supply house</h3>
+    <div class="row"><button id="copyRfq" class="btn small">Copy RFQ text</button><button id="dlRfq" class="btn small ghost">Download .txt</button></div>
+    <textarea id="rfqText" rows="6" readonly aria-label="RFQ text preview"></textarea>
+  </section>
+
+  <section id="white-label" class="card">
+    <h2>White-label build for your supply house</h2>
+    <p>Your inside-sales team re-keys contractor BOMs into your ERP every day. We build a version of this tool with <em>your</em> catalog pre-loaded as SKU aliases, <em>your</em> pack sizes and rounding rules, and a one-click export in <em>your</em> Eclipse / Prophet 21 / Accubid / ConEst layout. Static site, no server, no file ever leaves the browser. One-time fixed fee, no subscription.</p>
+    <ul>
+      <li>Pre-loaded SKU alias table from your catalog CSV</li>
+      <li>Custom pack-size, waste and rounding rules per branch or vendor</li>
+      <li>Export template matched to your ERP import format</li>
+      <li>Hosted on your domain or GitHub Pages &mdash; you own it</li>
+    </ul>
+    <p><b>US $750, one-time.</b> Async only: email <a href="mailto:info@cincinnatusmanagement.com?subject=Trade%20BOM%20Normalizer%20white-label">info@cincinnatusmanagement.com</a> with your ERP and a sample (redacted) BOM for a free custom preview.</p>
+    <p class="muted small">Operated by Cincinnatus Management LLC, 12060 Trotwood Dr, Austin, TX 78753-6967. Product names (Epicor Eclipse, Prophet 21, Accubid, ConEst) are trademarks of their owners and are referenced only to describe import formats; no affiliation is implied.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p class="muted small">&copy; 2026 Cincinnatus Management LLC &middot; Austin, TX &middot; <a href="mailto:info@cincinnatusmanagement.com">info@cincinnatusmanagement.com</a> &middot; All processing happens in your browser; no data is transmitted or stored on a server.</p>
+</footer>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
