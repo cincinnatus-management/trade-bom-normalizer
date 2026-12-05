@@ -595,6 +595,115 @@
     };
   }
 
+  // ---------- preview distributor configs (?config=<slug>) ----------
+  // Pure helper (no DOM, no fetch): validates a preview config object and
+  // registers its derived trade profile, ERP template and SKU alias dict so
+  // app.js's ?config= loader can apply it. Returns {ok:false, errors:[...]}
+  // instead of throwing so a bad config can never half-apply.
+  function sanitizeSlug(s) {
+    return /^[a-z0-9][a-z0-9-]{0,39}$/.test(String(s || '')) ? String(s) : '';
+  }
+
+  // Extract a valid config slug from a URL query string ('?config=graybar-style').
+  // Pure string function so tests can cover it without a DOM. Fail-closed:
+  // any value that is not a full valid slug yields ''.
+  function parseConfigQuery(search) {
+    var m = /[?&]config=([^&]*)/i.exec(String(search || ''));
+    if (!m) return '';
+    var v = m[1].toLowerCase();
+    return /^[a-z0-9][a-z0-9-]{0,39}$/.test(v) ? v : '';
+  }
+
+  function compilePackRule(r) {
+    if (!r || typeof r.match !== 'string' || !r.match) return 'pack rule "' + (r && r.key || '?') + '" needs a match regex';
+    if (typeof r.qty !== 'number' || !(r.qty > 0)) return 'pack rule "' + (r && r.key || '?') + '" needs a positive qty';
+    if (!r.unit) return 'pack rule "' + (r && r.key || '?') + '" needs a unit';
+    var out = {
+      key: String(r.key || 'cfg_rule'),
+      desc: String(r.desc || ''),
+      kind: r.kind ? String(r.kind) : undefined,
+      match: new RegExp(r.match, r.flags || 'i'),
+      qty: r.qty,
+      unit: String(r.unit),
+      packUnit: String(r.packUnit || 'pack'),
+      round: 'up'
+    };
+    if (r.exclude) out.exclude = new RegExp(r.exclude, r.flags || 'i');
+    if (r.coilSize) out.coilSize = r.coilSize;
+    return out;
+  }
+
+  function mergePreviewConfig(cfg) {
+    var errors = [];
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return { ok: false, errors: ['config is not an object'] };
+    var slug = sanitizeSlug(cfg.slug);
+    if (!slug) errors.push('slug missing or invalid (lowercase letters, digits, hyphens)');
+    if (!cfg.display_name || !String(cfg.display_name).trim()) errors.push('display_name missing');
+    var src = TRADES[cfg.trade];
+    if (!src) errors.push('trade "' + cfg.trade + '" is not a known base trade');
+    if (!Array.isArray(cfg.pack_rules) || cfg.pack_rules.length < 1) errors.push('pack_rules must be a non-empty array');
+    if (!cfg.waste_profile || typeof cfg.waste_profile !== 'object') errors.push('waste_profile missing');
+    if (!Array.isArray(cfg.sku_aliases) || cfg.sku_aliases.length < 1) errors.push('sku_aliases must be a non-empty array');
+    var cols = cfg.erp_template && Array.isArray(cfg.erp_template.columns) ? cfg.erp_template.columns : null;
+    if (!cols || cols.length < 1) errors.push('erp_template.columns must be a non-empty array');
+    else cols.forEach(function (c) { if (!c || !c.label || !c.field) errors.push('erp_template column needs label and field'); });
+    if (errors.length) return { ok: false, errors: errors };
+
+    var tradeKey = 'cfg_' + slug;
+    var templateKey = tradeKey;
+    var derived = {
+      label: String(cfg.display_name).trim(),
+      packs: [],
+      waste: {
+        default: Number(cfg.waste_profile.default) || 0,
+        length: Number(cfg.waste_profile.length) || 0,
+        area: Number(cfg.waste_profile.area) || 0,
+        pack: Number(cfg.waste_profile.pack) || 0
+      }
+    };
+    var configPacks = [];
+    cfg.pack_rules.forEach(function (r) {
+      var compiled = compilePackRule(r);
+      if (typeof compiled === 'string') { errors.push(compiled); return; }
+      configPacks.push(compiled);
+    });
+    if (errors.length) return { ok: false, errors: errors };
+    // Config rules are matched first so a profile overrides its base trade.
+    derived.packs = configPacks.concat(src.packs);
+    TRADES[tradeKey] = derived;
+    ERP_TEMPLATES[templateKey] = {
+      label: String(cfg.erp_template.label || derived.label + ' ERP export').trim(),
+      cols: cols.map(function (c) { return [String(c.label), String(c.field)]; })
+    };
+
+    var aliases = {}, aliasRows = [];
+    cfg.sku_aliases.forEach(function (a) {
+      if (!a || !a.part_number || !a.sku) { errors.push('sku_aliases rows need part_number and sku'); return; }
+      aliases[aliasKey(a.part_number, '')] = String(a.sku);
+      aliasRows.push({ part_number: String(a.part_number), description: String(a.description || ''), sku: String(a.sku) });
+    });
+    if (errors.length) {
+      delete TRADES[tradeKey];
+      delete ERP_TEMPLATES[templateKey];
+      return { ok: false, errors: errors };
+    }
+    return {
+      ok: true,
+      slug: slug,
+      display_name: derived.label,
+      description: String(cfg.description || '').trim(),
+      trade: cfg.trade,
+      tradeKey: tradeKey,
+      templateKey: templateKey,
+      template_label: ERP_TEMPLATES[templateKey].label,
+      aliases: aliases,
+      alias_rows: aliasRows,
+      pack_rule_count: derived.packs.length,
+      base_pack_count: src.packs.length,
+      waste_profile: derived.waste
+    };
+  }
+
   function csvEscape(v) {
     var s = String(v === undefined || v === null ? '' : v);
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -716,6 +825,7 @@
     detectDelimiter: detectDelimiter, parseDelimited: parseDelimited, mapHeaders: mapHeaders,
     parseQtyToken: parseQtyToken, canonicalUnit: canonicalUnit, roundTo: roundTo, aliasKey: aliasKey,
     applyAliases: applyAliases, normalizePartNumber: normalizePartNumber,
+    sanitizeSlug: sanitizeSlug, parseConfigQuery: parseConfigQuery, mergePreviewConfig: mergePreviewConfig,
     normalizeRows: normalizeRows, toCSV: toCSV, toERP: toERP
   };
 });

@@ -30,7 +30,8 @@ check('tab delimiter detected', tabs.length === 2 && tabs[1][1] === '10');
 
 console.log('mapHeaders');
 const mh = E.mapHeaders(['Item #', 'Item Description', 'Mfr. Part No.', 'Order Qty', 'UOM', 'Room']);
-check('item # -> part_number', mh.part_number === 0, mh);
+check('item # -> line_item', mh.line_item === 0, mh);
+check('mfr part no -> part_number', mh.part_number === 2, mh);
 check('item description -> description', mh.description === 1, mh);
 check('order qty -> quantity', mh.quantity === 3, mh);
 check('UOM -> unit', mh.unit === 4, mh);
@@ -55,7 +56,7 @@ check('length waste 10% applied', emt.waste_pct === 10, emt.waste_pct);
 check('125ft*1.10=137.5 -> rounded up to 140 ft', emt.order_qty === 140, emt.order_qty);
 const r2 = run('Description,Part Number,Qty,Unit\nTHHN #12 BLACK,THHN12BLK,3,C\n');
 const thhn = r2.items[0];
-check('3 C = 300 each base', thhn.qty_base === 300 && thhn.unit_base === 'C', thhn);
+check('3 C = 300 base (EA canonical unit)', thhn.qty_base === 300 && thhn.unit_base === 'EA', thhn);
 check('count items get 5% waste', thhn.waste_pct === 5, thhn.waste_pct);
 const r3 = run('Description,Part Number,Qty,Unit\n12/2 MC CABLE,MC122,600,FT\n');
 check('MC 600ft*1.10=660 -> 750 ft', r3.items[0].order_qty === 750, r3.items[0].order_qty);
@@ -96,6 +97,49 @@ for (const f of fixtures) {
   check('fixture ' + f + ' normalizes with items', res.items.length > 0);
   check('fixture ' + f + ' has no NaN order qty', res.items.every(i => !isNaN(i.order_qty)));
 }
+
+console.log('preview configs (?config= loader)');
+check('parseConfigQuery basic', E.parseConfigQuery('?config=graybar-style') === 'graybar-style');
+check('parseConfigQuery among other params', E.parseConfigQuery('?utm=x&config=ces-style&y=2') === 'ces-style');
+check('parseConfigQuery lowercases and validates', E.parseConfigQuery('?config=Metro-Style') === 'metro-style');
+check('parseConfigQuery rejects path/unsafe chars', E.parseConfigQuery('?config=../secret') === '' && E.parseConfigQuery('?config=x;y') === '');
+check('parseConfigQuery empty/absent', E.parseConfigQuery('') === '' && E.parseConfigQuery('?other=1') === '');
+
+const cfgDir = join(here, '..', 'configs');
+const cfgFiles = readdirSync(cfgDir).filter(f => /^preview-.+\.json$/i.test(f)).sort();
+check('five preview config files exist', cfgFiles.length === 5, cfgFiles);
+const expectedSlugs = ['border-states-style', 'ces-style', 'graybar-style', 'local-coop-style', 'rexel-style'];
+check('config filenames match expected slugs', cfgFiles.join(',') === expectedSlugs.map(s => `preview-${s}.json`).join(','), cfgFiles);
+const tradesBefore = Object.keys(E.TRADES).length;
+for (const f of cfgFiles) {
+  const cfg = JSON.parse(readFileSync(join(cfgDir, f), 'utf8'));
+  check(f + ': slug matches filename', 'preview-' + cfg.slug + '.json' === f, cfg.slug);
+  check(f + ': carries display name, trade, waste profile, 10 aliases, ERP template',
+    !!cfg.display_name && !!cfg.trade && !!cfg.waste_profile && cfg.sku_aliases.length === 10 && !!(cfg.erp_template && cfg.erp_template.columns.length) && cfg.pack_rules.length >= 1, cfg);
+  check(f + ': no real-firm marks (non-affiliation note present)', /not affiliated/i.test(cfg.notes || ''), cfg.notes);
+  const m = E.mergePreviewConfig(cfg);
+  check(f + ': merges clean', m.ok === true, m.errors);
+  check(f + ': registers derived trade + ERP template', !!(E.TRADES[m.tradeKey] && E.ERP_TEMPLATES[m.templateKey]), m);
+  check(f + ': 10 aliases keyed via aliasKey', Object.keys(m.aliases).length === 10);
+  check(f + ': profile pack rules precede base rules', E.TRADES[m.tradeKey].packs.slice(0, cfg.pack_rules.length).every(p => cfg.pack_rules.some(c => c.key === p.key)));
+  const first = cfg.sku_aliases[0];
+  const res = E.normalizeRows(E.parseDelimited('Description,Part Number,Qty,Unit\nTEST WIDGET,' + first.part_number + ',10,EA\n'), { trade: m.tradeKey, aliases: m.aliases });
+  check(f + ': derived trade normalizes and alias hits', res.items.length === 1 && res.aliasHits === 1 && res.items[0].vendor_sku === first.sku, res.items[0]);
+  check(f + ': derived ERP template renders', E.toERP(res.items, m.templateKey).split('\n')[0] === cfg.erp_template.columns.map(c => c.label).join(','), E.toERP(res.items, m.templateKey).split('\n')[0]);
+}
+check('mergePreviewConfig rejects invalid config with errors', E.mergePreviewConfig({ slug: 'Bad Slug!', display_name: '', trade: 'nope', pack_rules: [], waste_profile: null, sku_aliases: [], erp_template: { columns: [] } }).ok === false);
+check('mergePreviewConfig registers nothing on failure', Object.keys(E.TRADES).length === tradesBefore + cfgFiles.length);
+const ov = E.mergePreviewConfig({
+  slug: 'test-override-probe', display_name: 'Suite Override Probe', trade: 'electrical',
+  waste_profile: { default: 5, length: 10, area: 10, pack: 0 },
+  pack_rules: [{ key: 'probe_emt25', desc: 'suite probe rule', kind: 'length', match: '\\bEMT\\b', qty: 25, unit: 'FT', packUnit: 'stick' }],
+  sku_aliases: [{ part_number: 'EMT-075', sku: 'PROBE-1' }],
+  erp_template: { label: 'Probe export', columns: [{ label: 'P', field: 'erp_part' }] }
+});
+check('override probe merges', ov.ok === true, ov.errors);
+const r7 = E.normalizeRows(E.parseDelimited('Description,Part Number,Qty,Unit\n3/4" EMT CONDUIT,EMT-075,125,FT\n'), { trade: ov.tradeKey, aliases: ov.aliases });
+check('profile pack rule wins over base trade rule (125*1.10=137.5 -> 150 FT)', r7.items[0].order_qty === 150 && r7.items[0].pack_rule === 'probe_emt25', r7.items[0]);
+check('probe alias applied', r7.items[0].vendor_sku === 'PROBE-1');
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
