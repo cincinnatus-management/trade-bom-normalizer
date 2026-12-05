@@ -29,8 +29,9 @@ Static files only. Open `index.html`, or serve the folder:
 
     node tests/run.mjs
 
-39 assertions covering the CSV parser, header mapping, unit conversion, pack rounding, waste,
-duplicate merging, part-number hygiene, CSV/ERP export, and the fixture in `tests/fixtures/`.
+127 assertions covering the CSV parser, header mapping, unit conversion, pack rounding, waste,
+duplicate merging, part-number hygiene, CSV/ERP export, and the three trade fixtures in
+`tests/fixtures/` (electrical, HVAC, low-voltage).
 
 ## Privacy
 

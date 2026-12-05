@@ -47,6 +47,9 @@ check('1,000 comma stripped', E.parseQtyToken('1,000 LF').qty === 1000);
 check('qty token unit captured', E.parseQtyToken('125FT').unit === 'FT');
 check('unknown unit flagged', E.canonicalUnit('ZORKS').known === false);
 check('blank unit defaults EA', E.canonicalUnit('').unit === 'EA');
+check('BX -> pack unit factor 1', E.canonicalUnit('BX').unit === 'BX' && E.canonicalUnit('BX').factor === 1 && E.canonicalUnit('BX').kind === 'pack');
+check('RL -> pack unit, ROLL/REEL aliases', E.canonicalUnit('RL').unit === 'RL' && E.canonicalUnit('ROLL').unit === 'RL' && E.canonicalUnit('REEL').unit === 'RL' && E.canonicalUnit('RL').kind === 'pack');
+check('STK -> pack unit (conduit sticks)', E.canonicalUnit('STK').unit === 'STK' && E.canonicalUnit('STICK').unit === 'STK');
 
 console.log('pack rounding / waste (electrical)');
 const r1 = run('Description,Part Number,Qty,Unit\n3/4" EMT CONDUIT,EMT-075,125,FT\n');
@@ -78,6 +81,46 @@ const r6 = run('Description,Part Number,Qty,Unit\nCAT6 PLENUM CABLE,C6P-BL,1800,
 check('cat6 1800ft*1.10=1980 -> 2000 ft', r6.items[0].order_qty === 2000, r6.items[0].order_qty);
 check('cat6 rule key', r6.items[0].pack_rule === 'cat6_1000');
 
+console.log('messy HVAC fixture (deterministic)');
+const hvacFx = readFileSync(join(here, 'fixtures', 'messy_hvac_takeoff.csv'), 'utf8');
+const hvacRes = E.normalizeRows(E.parseDelimited(hvacFx), { trade: 'hvac' });
+check('hvac fixture: 7 items after merge (8 rows, H1+H2 merged)', hvacRes.items.length === 7, hvacRes.items.length);
+const hFlex = hvacRes.items.find(i => i.pack_rule === 'flex25');
+check('hvac fixture: flex duct rows merged (H1+H2, 175ft*1.10=192.5 -> 200 FT)', !!hFlex && hFlex.rows.join(',') === '2,3' && hFlex.qty_base === 175 && hFlex.order_qty === 200, hFlex && { rows: hFlex.rows, qty_base: hFlex.qty_base, order_qty: hFlex.order_qty });
+check('hvac fixture: flex bag count', !!hFlex && hFlex.pack_unit === 'bag' && hFlex.pack_count === 8, hFlex && { pack_unit: hFlex.pack_unit, pack_count: hFlex.pack_count });
+const hLine = hvacRes.items.find(i => i.pack_rule === 'lineset50');
+check('hvac fixture: line set 80*1.10=88 -> 100 FT', !!hLine && hLine.order_qty === 100 && hLine.pack_unit === 'coil' && hLine.pack_count === 2, hLine && hLine.order_qty);
+const hSpiral = hvacRes.items.find(i => i.pack_rule === 'duct10');
+check('hvac fixture: spiral duct 45*1.10=49.5 -> 50 FT (5 joints)', !!hSpiral && hSpiral.order_qty === 50 && hSpiral.pack_count === 5 && hSpiral.pack_unit === 'joint', hSpiral && hSpiral.order_qty);
+const hBoard = hvacRes.items.find(i => i.pack_rule === 'sheet_per');
+check('hvac fixture: duct board 25*1.05=26.25 -> 27 sheets', !!hBoard && hBoard.order_qty === 27 && hBoard.order_unit === 'EA' && hBoard.pack_unit === 'sheet' && hBoard.pack_count === 27, hBoard && hBoard.order_qty);
+const hDiff = hvacRes.items.find(i => i.description.indexOf('DIFFUSER') >= 0);
+check('hvac fixture: diffuser no pack rule, 5% count waste', !!hDiff && hDiff.pack_rule === '' && hDiff.waste_pct === 5 && near(hDiff.order_qty, 12.6), hDiff && hDiff.order_qty);
+const hConv = hvacRes.items.find(i => i.description.indexOf('CONVECTOR') >= 0);
+check('hvac fixture: convector RL stays 3 RL (pack waste 0%)', !!hConv && hConv.order_qty === 3 && hConv.order_unit === 'RL' && hConv.pack_rule === '' && hConv.waste_pct === 0, hConv && { order_qty: hConv.order_qty, order_unit: hConv.order_unit, waste_pct: hConv.waste_pct });
+const hGrille = hvacRes.items.find(i => i.description.indexOf('GRILLE') >= 0);
+check('hvac fixture: unknown unit PR kept as EA with warn issue', !!hGrille && hGrille.order_unit === 'EA' && near(hGrille.order_qty, 4.2) && hGrille.waste_pct === 5 && hvacRes.issues.some(i => i.row === 9 && i.level === 'warn' && /unknown unit "PR"/i.test(i.msg)), hGrille && { order_unit: hGrille.order_unit, order_qty: hGrille.order_qty, issues: hvacRes.issues.filter(i => i.row === 9) });
+check('hvac fixture: provenance keeps sheet/room (ZONE 1 / ZONE 2)', !!hFlex && hFlex.locations.join(',') === 'ZONE 1,ZONE 2' && hFlex.sheets.join(',') === 'M-101,M-102' && /M-101\/ZONE 1 \(H1\/r2: 120 LF\); M-102\/ZONE 2/.test(hFlex.provenance_summary), hFlex && hFlex.provenance_summary);
+
+console.log('messy low-voltage fixture (deterministic)');
+const lvFx = readFileSync(join(here, 'fixtures', 'messy_low_voltage_takeoff.csv'), 'utf8');
+const lvRes = E.normalizeRows(E.parseDelimited(lvFx), { trade: 'low_voltage' });
+check('lv fixture: 6 items after merge (7 rows, V1+V2 cat6 merged)', lvRes.items.length === 6, lvRes.items.length);
+const lvCat = lvRes.items.find(i => i.pack_rule === 'cat6_1000');
+check('lv fixture: cat6 rows merged 1750ft*1.10=1925 -> 2000 FT', !!lvCat && lvCat.rows.join(',') === '2,3' && lvCat.qty_base === 1750 && lvCat.order_qty === 2000, lvCat && { rows: lvCat.rows, qty_base: lvCat.qty_base, order_qty: lvCat.order_qty });
+check('lv fixture: cat6 pack box count', !!lvCat && lvCat.pack_unit === 'box' && lvCat.pack_count === 2, lvCat && { pack_unit: lvCat.pack_unit, pack_count: lvCat.pack_count });
+const lvFiber = lvRes.items.find(i => i.pack_rule === 'fiber_1000');
+check('lv fixture: OS2 fiber 1400*1.10=1540 -> 2000 FT (2 reels)', !!lvFiber && lvFiber.order_qty === 2000 && lvFiber.pack_unit === 'reel' && lvFiber.pack_count === 2, lvFiber && lvFiber.order_qty);
+const lvFa = lvRes.items.find(i => i.pack_rule === 'lv_500');
+check('lv fixture: FPLP fire alarm 650*1.10=715 -> 1000 FT', !!lvFa && lvFa.order_qty === 1000 && lvFa.pack_unit === 'reel' && lvFa.pack_count === 2, lvFa && lvFa.order_qty);
+const lvFa2 = lvRes.items.find(i => i.description.indexOf('THERMOSTAT') >= 0);
+check('lv fixture: thermostat cable 300*1.10=330 -> 500 FT (lv_500 rule catches shielded thermostat)', !!lvFa2 && lvFa2.pack_rule === 'lv_500' && lvFa2.order_qty === 500 && lvFa2.pack_count === 1, lvFa2 && { pack_rule: lvFa2.pack_rule, order_qty: lvFa2.order_qty });
+const lvPatch = lvRes.items.find(i => i.description.indexOf('PATCH CABLE') >= 0);
+check('lv fixture: patch cable excluded from bulk rules, 25*1.05=26.25 EA', !!lvPatch && lvPatch.pack_rule === '' && near(lvPatch.order_qty, 26.25) && lvPatch.order_unit === 'EA', lvPatch && { pack_rule: lvPatch.pack_rule, order_qty: lvPatch.order_qty });
+const lvJack = lvRes.items.find(i => i.description.indexOf('KEYSTONE') >= 0);
+check('lv fixture: keystone jack 3 C -> 300 base, 5% waste -> 315 EA', !!lvJack && lvJack.qty_base === 300 && lvJack.order_unit === 'EA' && near(lvJack.order_qty, 315) && lvJack.pack_rule === '', lvJack && { qty_base: lvJack.qty_base, order_qty: lvJack.order_qty });
+check('lv fixture: merge info issues emitted', lvRes.issues.filter(i => i.msg.indexOf('Merged') >= 0).length === 1);
+
 console.log('CSV + ERP export');
 const csv = E.toCSV(r4.items, r4.issues);
 check('normalized CSV has header + 2 items', csv.split('\n').length >= 3 && csv.split('\n')[0].indexOf('Order Qty') > 0);
@@ -91,11 +134,14 @@ check('custom column mapper', custom.split('\n')[0] === 'X1,X2' && custom.split(
 console.log('fixtures');
 let fixtures = [];
 try { fixtures = readdirSync(join(here, 'fixtures')).filter(f => /\.csv$/i.test(f)); } catch {}
+const fixtureTrade = f => /hvac/i.test(f) ? 'hvac' : /low_?voltage/i.test(f) ? 'low_voltage' : 'electrical';
+check('three trade fixtures present (electrical, hvac, low_voltage)', fixtures.length === 3, fixtures);
 for (const f of fixtures) {
   const text = readFileSync(join(here, 'fixtures', f), 'utf8');
-  const res = E.normalizeRows(E.parseDelimited(text), { trade: 'electrical' });
+  const res = E.normalizeRows(E.parseDelimited(text), { trade: fixtureTrade(f) });
   check('fixture ' + f + ' normalizes with items', res.items.length > 0);
   check('fixture ' + f + ' has no NaN order qty', res.items.every(i => !isNaN(i.order_qty)));
+  check('fixture ' + f + ' normalized under its own trade profile', res.trade === fixtureTrade(f), res.trade);
 }
 
 console.log('preview configs (?config= loader)');
