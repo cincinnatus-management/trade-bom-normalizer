@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trade BOM Normalizer — clean contractor takeoffs into ERP-ready quote lines</title>
 <meta name="description" content="Free, client-side tool for electrical, low-voltage and HVAC supply houses and estimators. Normalize messy contractor BOMs (mixed units, duplicates, pack sizes, waste) and export Eclipse, Prophet 21, Accubid or ConEst-ready CSV. Nothing is uploaded.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b5cad'/%3E%3Cpath d='M18 4 8 18h6l-2 10L22 14h-6l2-10z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,6 +20,16 @@
     </div>
   </div>
 </header>
+
+<div id="configBanner" class="wrap" hidden>
+  <div class="config-banner">
+    <span class="pill" id="configBadge">Preview profile loaded</span>
+    <div>
+      <b id="configBannerName"></b>
+      <span id="configBannerMeta" class="muted small"></span>
+    </div>
+  </div>
+</div>
 
 <nav class="tabs wrap">
   <a href="#app">Normalizer</a>
@@ -103,6 +114,7 @@
 
   <section id="white-label" class="card">
     <h2>White-label build for your supply house</h2>
+    <p id="configDesc" class="muted" hidden></p>
     <p>Your inside-sales team re-keys contractor BOMs into your ERP every day. We build a version of this tool with <em>your</em> catalog pre-loaded as SKU aliases, <em>your</em> pack sizes and rounding rules, and a one-click export in <em>your</em> Eclipse / Prophet 21 / Accubid / ConEst layout. Static site, no server, no file ever leaves the browser. One-time fixed fee, no subscription.</p>
     <ul>
       <li>Pre-loaded SKU alias table from your catalog CSV</li>
@@ -110,6 +122,15 @@
       <li>Export template matched to your ERP import format</li>
       <li>Hosted on your domain or GitHub Pages &mdash; you own it</li>
     </ul>
+    <h3>Try a sample distributor profile</h3>
+    <p class="muted small">Each preview loads a starter catalog, pack rules and export layout as a distributor's team would see them. Illustrative style profiles only &mdash; not affiliated with any real firm.</p>
+    <p class="config-links">
+      <a href="?config=graybar-style" class="btn small">Metro Electric (electrical)</a>
+      <a href="?config=rexel-style" class="btn small">Region Electric &amp; Data (electrical)</a>
+      <a href="?config=ces-style" class="btn small">Summit Communications (low voltage)</a>
+      <a href="?config=border-states-style" class="btn small">Frontier HVAC Supply (HVAC)</a>
+      <a href="?config=local-coop-style" class="btn small">Prairie Electric Co-op (electrical)</a>
+    </p>
     <p><b>US $750, one-time.</b> Async only: email <a href="mailto:info@cincinnatusmanagement.com?subject=Trade%20BOM%20Normalizer%20white-label">info@cincinnatusmanagement.com</a> with your ERP and a sample (redacted) BOM for a free custom preview.</p>
     <p class="muted small">Operated by Cincinnatus Management LLC, 12060 Trotwood Dr, Austin, TX 78753-6967. Product names (Epicor Eclipse, Prophet 21, Accubid, ConEst) are trademarks of their owners and are referenced only to describe import formats; no affiliation is implied.</p>
   </section>

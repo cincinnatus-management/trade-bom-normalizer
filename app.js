@@ -20,6 +20,7 @@
 
   // ---------- persistence ----------
   var LS_ALIASES = 'tbn.aliases.v1', LS_RULES = 'tbn.rules.v1', LS_PROFILE = 'tbn.profile.v1';
+  var LS_CONFIG_ALIASES = 'tbn.configAliases.v1';
   function loadJSON(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
@@ -177,10 +178,81 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
+  // ---------- preview distributor config loader (?config=<slug>) ----------
+  // Fetches configs/preview-<slug>.json, registers its trade profile / ERP
+  // template / SKU aliases through E.mergePreviewConfig, and updates the UI.
+  // Never half-applies: the merge is validated first, and a bad or missing
+  // config falls back to the default tool state.
+  function applyPreviewConfig(cfg) {
+    var m = E.mergePreviewConfig(cfg);
+    if (!m.ok) return m;
+    state.config = m;
+    // Remove aliases a previous config added so switching previews swaps
+    // catalogs cleanly; manually entered user aliases are untouched.
+    loadJSON(LS_CONFIG_ALIASES, []).forEach(function (k) { delete state.aliases[k]; });
+    var added = [];
+    Object.keys(m.aliases).forEach(function (k) { state.aliases[k] = m.aliases[k]; added.push(k); });
+    save(LS_CONFIG_ALIASES, added);
+    save(LS_ALIASES, state.aliases);
+    renderAliases();
+    // Trade select: profile choice first, then its base trade as fallback.
+    var opt = document.createElement('option');
+    opt.value = m.tradeKey;
+    opt.textContent = m.display_name + ' profile';
+    $('trade').appendChild(opt);
+    $('trade').value = m.tradeKey;
+    state.trade = m.tradeKey;
+    save(LS_PROFILE, m.tradeKey);
+    // Template select: registered custom template.
+    var topt = document.createElement('option');
+    topt.value = m.templateKey;
+    topt.textContent = m.template_label;
+    $('template').appendChild(topt);
+    $('template').value = m.templateKey;
+    state.template = m.templateKey;
+    renderConfigBanner(m);
+    return m;
+  }
+
+  function renderConfigBanner(m) {
+    var el = $('configBanner');
+    if (!el) return;
+    el.hidden = false;
+    $('configBannerName').textContent = m.display_name;
+    $('configBannerMeta').textContent =
+      m.tradeKey + ' — ' + m.pack_rule_count + ' pack rules (' + (m.pack_rule_count - m.base_pack_count) + ' profile-specific)' +
+      ', ' + m.alias_rows.length + ' SKU aliases preloaded, export: ' + m.template_label;
+    var wl = $('white-label');
+    if (wl) {
+      var h2 = wl.querySelector('h2');
+      if (h2 && !h2.dataset.orig) h2.dataset.orig = h2.textContent;
+      h2.textContent = 'White-label build for your supply house — previewing: ' + m.display_name;
+      var p = document.getElementById('configDesc');
+      if (p) { p.hidden = false; p.textContent = m.description || ''; }
+    }
+  }
+
+  function loadPreviewConfig(slug) {
+    return fetch('configs/preview-' + slug + '.json')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (cfg) {
+        var m = applyPreviewConfig(cfg);
+        if (!m.ok) throw new Error(m.errors.join('; '));
+        return m;
+      })
+      .catch(function (err) {
+        var el = $('configBanner');
+        if (el) { el.hidden = false; $('configBannerName').textContent = 'Unknown preview config "' + slug + '"'; $('configBannerMeta').textContent = 'Falling back to the default tool (' + err.message + ').'; }
+        return null;
+      });
+  }
+
   // ---------- init ----------
   state.aliases = loadJSON(LS_ALIASES, {});
   renderAliases();
   var t = loadJSON(LS_PROFILE, null);
   if (t && E.TRADES[t]) $('trade').value = t;
   $('trade').addEventListener('change', function () { save(LS_PROFILE, $('trade').value); });
+  var slug = E.parseConfigQuery(window.location.search);
+  if (slug) loadPreviewConfig(slug);
 })();

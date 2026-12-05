@@ -17,6 +17,8 @@ h3 { font-size: 16px; margin-top: 22px; }
 .cta { margin-top: 22px; display: flex; gap: 12px; flex-wrap: wrap; }
 .btn { display: inline-block; background: var(--acc); color: #fff; border: 0; border-radius: 6px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
 .btn:hover { filter: brightness(1.08); }
+.btn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.btn.ghost:focus-visible { outline-color: currentColor; }
 .btn.small { padding: 7px 12px; font-weight: 500; }
 .btn.ghost { background: transparent; color: inherit; border: 1px solid currentColor; }
 .tabs { display: flex; gap: 20px; padding-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); background: #fff; }
@@ -45,5 +47,8 @@ table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
 .issues li.info { color: var(--muted); }
 .pill { display: inline-block; background: var(--acc2); color: var(--acc); border-radius: 999px; padding: 1px 9px; font-size: 12px; vertical-align: middle; }
 button.link { background: none; border: 0; color: var(--acc); cursor: pointer; font: inherit; padding: 0; }
+.config-banner { display: flex; gap: 14px; align-items: center; background: var(--acc2); border: 1px solid var(--acc); border-radius: 8px; padding: 12px 16px; margin-top: 20px; flex-wrap: wrap; }
+.config-banner .pill { flex: none; }
+.config-links { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 16px; }
 ul { padding-left: 20px; }
 footer { padding: 20px 0 40px; border-top: 1px solid var(--line); }
