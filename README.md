@@ -43,3 +43,8 @@ MIT. Epicor Eclipse, Prophet 21, Accubid and ConEst are trademarks of their owne
 referenced only to describe import formats.
 
 Operated by Cincinnatus Management LLC, Austin, TX. White-label builds: info@cincinnatusmanagement.com
+
+
+## Sponsor
+
+This tool is maintained on company time by Cincinnatus Management LLC. Quarterly sponsorship terms are at <https://cincinnatus-management.github.io/trade-bom-normalizer/sponsor/>.
