@@ -321,6 +321,20 @@
         if (found) break;
       }
     });
+    // A bare "Item" column is ambiguous: it is in the part_number alias list and
+    // the line_item list, but on a minimal takeoff (Item,Qty,UOM) it holds the
+    // description. If nothing else is the description, treat it as the
+    // description instead; "Item #"/"Item No" still map to the line item.
+    if (map.description === undefined) {
+      for (var d = 0; d < normalized.length; d++) {
+        if (used[d] && normalized[d] === 'item' && (map.part_number === d || map.line_item === d)) {
+          if (map.part_number === d) { delete map.part_number; }
+          else if (map.line_item === d) { delete map.line_item; }
+          map.description = d;
+          break;
+        }
+      }
+    }
     return map;
   }
 

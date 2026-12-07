@@ -112,6 +112,34 @@
     <textarea id="rfqText" rows="6" readonly aria-label="RFQ text preview"></textarea>
   </section>
 
+  <section id="quote" class="card">
+    <h2>5. Send to a quote desk <span class="pill">optional</span></h2>
+    <p class="muted">Get a priced quote without re-keying the list. The normalizer builds the exact request a wholesale quote desk takes &mdash; every line already carries the quantity and unit you want priced. Skip it if you already buy from a supply house; the ERP exports above stay free and local.</p>
+    <div class="row">
+      <label>Your name
+        <input id="qName" type="text" autocomplete="name" placeholder="Jordan Vance">
+      </label>
+      <label>Reply email
+        <input id="qEmail" type="email" autocomplete="email" placeholder="you@company.com">
+      </label>
+      <label>Company
+        <input id="qCompany" type="text" autocomplete="organization" placeholder="Acme Contractors">
+      </label>
+      <label>Buyer note (optional)
+        <input id="qNote" type="text" maxlength="200" placeholder="Alternates OK; needed by 12/20">
+      </label>
+    </div>
+    <p class="muted small">Quote desk: <a href="https://www.cintrasupply.com/bom-pricing" target="_blank" rel="noopener">Cintra Supply</a> &mdash; third party, not affiliated with Cincinnatus. Your name, email, company and the line list go to them when you send; the priced quote comes back by email. Nothing is ordered or billed here.</p>
+    <div id="qOut"><p class="muted">Normalize a takeoff above first; the quote request is built from the normalized lines.</p></div>
+    <div class="row">
+      <button id="qRefresh" class="btn small ghost" type="button">Rebuild request</button>
+      <a class="btn small" id="qOpenDesk" href="https://www.cintrasupply.com/bom-pricing" target="_blank" rel="noopener">Open the quote desk &rarr;</a>
+      <button id="qDownloadRfq" class="btn small ghost" type="button">Download RFQ (.txt)</button>
+      <button id="qDownloadJson" class="btn small ghost" type="button">Download request (.json)</button>
+      <button id="qCopyJson" class="btn small ghost" type="button">Copy request JSON</button>
+    </div>
+  </section>
+
   <section id="white-label" class="card">
     <h2>White-label build for your supply house</h2>
     <p id="configDesc" class="muted" hidden></p>
@@ -143,6 +171,8 @@
 </footer>
 
 <script src="engine.js"></script>
+<script src="quote/quote.js"></script>
 <script src="app.js"></script>
+<script src="quote/ui.js"></script>
 </body>
 </html>

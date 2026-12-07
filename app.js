@@ -151,6 +151,9 @@
     }
     $('out').innerHTML = html;
     renderExport();
+    // Hand the result to the optional quote-desk step (quote/ui.js), if loaded.
+    window.__tbnLastResult = res;
+    if (window.__tbnQuote) window.__tbnQuote.rerun();
   }
 
   function renderExport() {

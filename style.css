@@ -25,7 +25,7 @@ h3 { font-size: 16px; margin-top: 22px; }
 .tabs a { text-decoration: none; color: var(--muted); font-weight: 500; }
 .tabs a:hover { color: var(--ink); }
 main { padding-bottom: 40px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 24px; margin: 24px 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 24px; margin: 24px 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
 .file { position: relative; overflow: hidden; display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; font-size: 13px; cursor: pointer; background: #fff; }
 .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -34,7 +34,9 @@ textarea[readonly] { background: #fafbfc; }
 .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
 label { display: inline-flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 label.file { flex-direction: row; align-items: center; gap: 6px; color: var(--ink); }
-select, input:not([type=file]) { font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); min-width: 160px; }
+select, input:not([type=file]) { font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); min-width: 160px; max-width: 100%; }
+label { min-width: 0; }
+@media (max-width: 480px) { select, input:not([type=file]) { min-width: 0; width: 100%; } label { flex: 1 1 100%; } .card { padding: 16px; } }
 .stats { display: flex; gap: 24px; flex-wrap: wrap; margin: 14px 0; font-size: 13px; color: var(--muted); }
 .stats b { display: block; font-size: 20px; color: var(--ink); }
 table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
