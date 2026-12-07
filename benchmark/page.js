@@ -1,4 +1,5 @@
-/* Benchmark page - generated from benchmark/results.json by benchmark/build-page.mjs. Do not hand-edit the table. */
+/* Benchmark page - the static table in index.html is generated from benchmark/results.json by benchmark/build-page.mjs. Do not hand-edit the table.
+   This script re-renders the same table from the live results.json (cache: no-store) so a reader sees the current data without a redeploy. */
 document.addEventListener('DOMContentLoaded', () => {
   const out = document.getElementById('bench-root');
   if (!out) return;

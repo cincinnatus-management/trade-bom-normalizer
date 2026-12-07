@@ -52,6 +52,7 @@ Row `00123` initially produced **2.625 each** instead of **262.5**. Root cause: 
 ```
 node tests/run.mjs        # unit + fixture suite (129 checks)
 node benchmark/run.mjs    # this benchmark; writes benchmark/results.json
+node benchmark/build-page.mjs  # rebuilds index.html from results.json (static, readable without scripts)
 ```
 
 ## Contributing a dataset
