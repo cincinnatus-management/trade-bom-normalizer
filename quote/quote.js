@@ -1,9 +1,47 @@
-// Trade BOM Normalizer - quote-desk adapter. Builds the payload for a
-// distributor RFQ endpoint from a normalized takeoff. Pure functions only (no
-// DOM, no fetch), so the UI and the Node tests share one mapping.
+// Trade BOM Normalizer - quote-desk handoff. Pure functions only (no DOM, no
+// fetch), so the UI and the Node tests share one mapping.
+//
+// Design note (2026-12-07): every desk below was read live. None of them takes
+// a JSON POST from a third-party page; each takes an uploaded/emailed list in a
+// common format plus contact details. So this module builds what a desk really
+// accepts - a CSV attachment and a ready-to-send email - and the buyer sends it
+// from their own mail client. Nothing is transmitted by this tool.
 (function (root) {
   'use strict';
-  var MAX_LINES = 500; // quote desk limit per RFQ
+  var MAX_LINES = 500; // practical per-RFQ limit; larger takeoffs should be split
+
+  // Verified desk directory. `verified` is the date the public page was read.
+  var DESKS = {
+    cintra: {
+      id: 'cintra',
+      name: 'Cintra Supply',
+      url: 'https://www.cintrasupply.com/bom-pricing',
+      email: 'quote@cintrasupply.com',
+      formats: 'CSV, Excel, PDF or photo - any format',
+      note: 'Upload the BOM on their page or email it; they return pricing, availability and lead times. No login required.',
+      verified: '2026-12-07'
+    },
+    westmark: {
+      id: 'westmark',
+      name: 'Westmark Supply Co.',
+      url: 'https://www.westmarksupplyco.com/',
+      email: 'westmarksupplyco@outlook.com',
+      formats: 'RFQ form (Company, Contact, Email + line items with Qty and UOM) or email',
+      note: 'No account needed to request a quote. Their form takes line items with quantity and unit, which the CSV matches.',
+      verified: '2026-12-07'
+    },
+    atek: {
+      id: 'atek',
+      name: 'ATEK Distribution',
+      url: 'https://www.atekdistribution.com/contact',
+      email: 'info@atekdistribution.com',
+      formats: 'Contact form or email - attach the takeoff',
+      note: 'They quote against an attached takeoff and state lead time per line.',
+      verified: '2026-12-07'
+    }
+  };
+  var DEFAULT_DESK = 'cintra';
+
   // Engine order units -> units a quote desk reads. Units not listed go as-is.
   var OUT_UNITS = {
     EA: 'each', BX: 'box', CTN: 'case', RL: 'reel', BG: 'bag', PK: 'pack', KIT: 'kit', SET: 'set',
@@ -16,8 +54,16 @@
     return s.length > n ? s.slice(0, n) : s;
   }
 
+  function listDesks() {
+    return Object.keys(DESKS).map(function (k) {
+      var d = DESKS[k];
+      return { id: d.id, name: d.name, url: d.url, email: d.email, formats: d.formats, note: d.note, verified: d.verified };
+    });
+  }
+  function getDesk(id) { return DESKS[id] || null; }
+
   // items: normalized items (E.normalizeRows(...).items).
-  // Returns { ok, errors, lines, skipped, warnings }.
+  // Returns { ok, errors, lines, skipped }.
   function buildQuoteLines(items) {
     var errors = [], lines = [], skipped = [];
     if (!Array.isArray(items)) {
@@ -27,7 +73,7 @@
       return { ok: false, errors: ['No lines to send: the takeoff is empty or nothing parsed.'], lines: lines, skipped: skipped };
     }
     if (items.length > MAX_LINES) {
-      errors.push('This takeoff has ' + items.length + ' lines; the quote desk accepts up to ' + MAX_LINES + ' per request. Split the takeoff and send it in parts.');
+      errors.push('This takeoff has ' + items.length + ' lines; quote desks handle up to about ' + MAX_LINES + ' per request. Split the takeoff and send it in parts.');
     }
     items.forEach(function (it, idx) {
       var qty = Number(it.order_qty);
@@ -44,7 +90,7 @@
         skipped.push({ description: label, reason: 'unit not recognised' });
         return;
       }
-      // The desk needs a description, or a manufacturer + part number.
+      // A desk needs a description, or a manufacturer + part number.
       if (!desc) {
         skipped.push({ description: label, reason: 'no description on the line' });
         return;
@@ -56,6 +102,7 @@
         part_number: pn,
         description: clip(desc, 200),
         line_number: it.rows && it.rows.length ? String(it.rows.join('-')) : '',
+        location: clip(it.location, 60),
         notes: it.vendor_sku ? 'Customer stock ref: ' + clip(it.vendor_sku, 40) : ''
       });
     });
@@ -80,36 +127,86 @@
     return errs;
   }
 
-  // Build the POST body for /api/quote (fields per the desk's OpenAPI schema).
-  function buildQuoteBody(contact, items, extra) {
-    var q = buildQuoteLines(items);
-    if (!q.ok) return { ok: false, errors: q.errors };
-    var errs = validateContact(contact);
-    if (errs.length) return { ok: false, errors: errs };
-    contact = contact || {};
+  // RFC 4180 CSV: every field quoted, embedded quotes doubled, CRLF rows.
+  function csvField(v) { return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"'; }
+  function toCSV(lines) {
+    var rows = [['Line', 'Quantity', 'Unit', 'Manufacturer', 'Part Number', 'Description', 'Location', 'Notes']];
+    lines.forEach(function (l) {
+      rows.push([l.line_number, l.quantity, l.unit, l.manufacturer, l.part_number, l.description, l.location, l.notes]);
+    });
+    return rows.map(function (r) { return r.map(csvField).join(','); }).join('\r\n') + '\r\n';
+  }
+
+  function subject(contact, n) {
+    var who = contact && contact.company ? contact.company : (contact && contact.contact_name) || 'Contractor';
+    return 'RFQ: ' + n + '-line material takeoff from ' + who;
+  }
+
+  // Plain-text body for the email draft. `tool` = name credited in the provenance line.
+  function toEmailBody(contact, lines, extra, tool) {
     extra = extra || {};
-    var body = {
-      contact_name: clip(contact.contact_name, 80),
-      contact_email: clip(contact.contact_email, 120),
-      company: clip(contact.company, 120),
-      parts: q.lines.map(function (l) {
-        return { quantity: l.quantity, unit: l.unit, manufacturer: l.manufacturer, part_number: l.part_number, description: l.description };
-      })
+    var b = [];
+    b.push('Hello,');
+    b.push('');
+    b.push('Please quote the attached material takeoff (' + lines.length + ' line' + (lines.length === 1 ? '' : 's') + '). Quantities include pack rounding and waste.');
+    if (extra.need_by) b.push('Needed by: ' + clip(extra.need_by, 40));
+    if (extra.ship_to) b.push('Ship to: ' + clip(extra.ship_to, 300));
+    if (extra.notes) b.push('Notes: ' + clip(extra.notes, 500));
+    b.push('');
+    b.push('Line\tQty\tUnit\tMfr\tPart #\tDescription');
+    lines.forEach(function (l) {
+      b.push([l.line_number, l.quantity, l.unit, l.manufacturer, l.part_number, l.description].join('\t'));
+    });
+    b.push('');
+    b.push('Reply to ' + contact.contact_name + (contact.company ? ' at ' + contact.company : '') + ' <' + contact.contact_email + '>.');
+    b.push('');
+    b.push('--');
+    b.push('Quantities and units were normalised with ' + (tool || 'Trade BOM Normalizer') + '. The CSV attachment has the same lines.');
+    return b.join('\n');
+  }
+
+  // Build everything the UI needs for one desk. Never throws on bad input.
+  // Returns { ok, errors, lines, skipped, desk, csv, subject, body, mailto }.
+  function buildHandoff(contact, items, extra) {
+    extra = extra || {};
+    var q = buildQuoteLines(items);
+    var desk = getDesk(extra.desk) || DESKS[DEFAULT_DESK];
+    if (!q.ok) return { ok: false, errors: q.errors, lines: q.lines, skipped: q.skipped, desk: desk };
+    var errs = validateContact(contact);
+    if (errs.length) return { ok: false, errors: errs, lines: q.lines, skipped: q.skipped, desk: desk };
+    contact = contact || {};
+    var lines = q.lines;
+    var subj = subject(contact, lines.length);
+    var body = toEmailBody(contact, lines, extra, extra.tool);
+    // RFC 6068: headers and body are percent-encoded; the body is the last part.
+    var mailto = 'mailto:' + desk.email +
+      '?subject=' + encodeURIComponent(subj) +
+      '&body=' + encodeURIComponent(body);
+    return {
+      ok: true,
+      errors: [],
+      lines: lines,
+      skipped: q.skipped,
+      desk: desk,
+      csv: toCSV(lines),
+      subject: subj,
+      body: body,
+      mailto: mailto
     };
-    if (extra.ship_to) body.ship_to = clip(extra.ship_to, 300);
-    if (extra.need_by) body.need_by = clip(extra.need_by, 40);
-    // Provenance line the desk can read; the user's own note goes after it.
-    body.notes = 'Quantity and unit normalised by Trade BOM Normalizer (order qty includes pack rounding and waste).' +
-      (extra.notes ? ' Buyer note: ' + clip(extra.notes, 500) : '');
-    return { ok: true, body: body, lines: q.lines, skipped: q.skipped };
   }
 
   var API = {
     MAX_LINES: MAX_LINES,
+    DESKS: DESKS,
+    DEFAULT_DESK: DEFAULT_DESK,
+    listDesks: listDesks,
+    getDesk: getDesk,
     buildQuoteLines: buildQuoteLines,
     validateContact: validateContact,
     validEmail: validEmail,
-    buildQuoteBody: buildQuoteBody
+    toCSV: toCSV,
+    toEmailBody: toEmailBody,
+    buildHandoff: buildHandoff
   };
   root.TradeBOMQuote = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

@@ -25,13 +25,25 @@ Static files only. Open `index.html`, or serve the folder:
 
     python -m http.server 8080
 
+## Send to a quote desk (optional)
+
+Step 5 prepares a request-for-quote from the normalized lines: a ready-to-send email draft
+plus an RFC 4180 CSV attachment. You pick a wholesale desk (Cintra Supply, Westmark Supply
+Co., ATEK Distribution), fill in name, reply email and company, and the tool builds the
+draft for your own mail client. Nothing is sent, uploaded or called by the tool itself;
+the desks are third parties with no affiliation to Cincinnatus, and the desk pages were
+last checked on 2026-12-07. Lines with an unknown unit or zero quantity are left out and
+listed, so a desk never receives a line that could be mispriced.
+
 ## Tests
 
     node tests/run.mjs
+    node tests/quote.mjs
 
 129 assertions covering the CSV parser, header mapping, unit conversion, pack rounding, waste,
 duplicate merging, part-number hygiene, CSV/ERP export, and the three trade fixtures in
-`tests/fixtures/` (electrical, HVAC, low-voltage).
+`tests/fixtures/` (electrical, HVAC, low-voltage). `tests/quote.mjs` adds 49 assertions for
+the quote-desk handoff: line selection, CSV quoting, the email draft and desk routing.
 
 ## Privacy
 
