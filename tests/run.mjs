@@ -47,6 +47,16 @@ check('1,000 comma stripped', E.parseQtyToken('1,000 LF').qty === 1000);
 check('qty token unit captured', E.parseQtyToken('125FT').unit === 'FT');
 check('unknown unit flagged', E.canonicalUnit('ZORKS').known === false);
 check('blank unit defaults EA', E.canonicalUnit('').unit === 'EA');
+// Regression (benchmark bench01, row 9): a recognised unit inside the qty cell must survive a
+// UOM cell that is not a unit (shifted column). Before the fix this ordered 2.625 instead of 262.5.
+{
+  const csv = 'Item #,Item Description,Mfr. Part No.,Order Qty,UOM\n1,1" EMT COUPLING,00123,2-1/2 C,E-1\n';
+  const r = E.normalizeRows(E.parseDelimited(csv), { trade: 'electrical' });
+  check('qty-cell unit survives non-unit UOM cell', r.items[0].qty_base === 250 && r.items[0].order_qty === 262.5, JSON.stringify([r.items[0].qty_base, r.items[0].order_qty]));
+  const csv2 = 'Item #,Item Description,Mfr. Part No.,Order Qty,UOM\n1,1" EMT CONDUIT,EMT-100,100,LF\n';
+  const r2 = E.normalizeRows(E.parseDelimited(csv2), { trade: 'electrical' });
+  check('known UOM cell still wins over qty-cell unit', r2.items[0].unit_base === 'FT', r2.items[0].unit_base);
+}
 check('BX -> pack unit factor 1', E.canonicalUnit('BX').unit === 'BX' && E.canonicalUnit('BX').factor === 1 && E.canonicalUnit('BX').kind === 'pack');
 check('RL -> pack unit, ROLL/REEL aliases', E.canonicalUnit('RL').unit === 'RL' && E.canonicalUnit('ROLL').unit === 'RL' && E.canonicalUnit('REEL').unit === 'RL' && E.canonicalUnit('RL').kind === 'pack');
 check('STK -> pack unit (conduit sticks)', E.canonicalUnit('STK').unit === 'STK' && E.canonicalUnit('STICK').unit === 'STK');

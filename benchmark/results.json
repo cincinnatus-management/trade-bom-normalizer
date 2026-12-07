@@ -1,0 +1,203 @@
+{
+ "generated_at": "2026-12-07T13:52:30.321Z",
+ "engine_sha256": "3f95e3cea6cdccb0a0583268026454728d63ec614ba6a40accef2a25c6a37a4e",
+ "totals": {
+  "rows": 9,
+  "pass": 6,
+  "fail": 0,
+  "known_gap": 3,
+  "missing": 0
+ },
+ "results": [
+  {
+   "dataset": "bench01_electrical_mixed_units.csv",
+   "trade": "electrical",
+   "license": "CC-BY-4.0",
+   "engine_commit_at_authoring": "44689b2 + unit-precedence fix (see README)",
+   "method": "Expected values hand-computed from the engine's documented rule set (unit factors, trade waste profile default=5/length=10/pack=0, THHN coil pack 250 ft round-up, EMT 10-ft stick pack). Field 'expected' is what a correct estimator would order, including vendor pack rounding (EMT 10-ft sticks, MC 250-ft rolls, THHN 250-ft coils). Field 'engine_44689b2' is what the engine produced when this file was authored. 'verdict' = match | engine_overstates | engine_flags. Non-match rows are published, not hidden.",
+   "rows": [
+    {
+     "line": "1+2+12",
+     "part": "EMT-100",
+     "desc": "1\" EMT CONDUIT",
+     "base": 255,
+     "unit": "FT",
+     "waste_pct": 10,
+     "expected": 290,
+     "expected_rule": "255 ft x 1.10 = 280.5; EMT ships as 10-ft sticks, so round up to 290 ft (29 sticks)",
+     "verdict": "match",
+     "engine_order_qty": 290,
+     "engine_order_unit": "FT",
+     "engine_waste_pct": 10,
+     "engine_pack_count": 29,
+     "flagged_unknown_unit": false,
+     "score": "pass"
+    },
+    {
+     "line": "3",
+     "part": "EMT-075",
+     "desc": "3/4\" EMT CONDUIT",
+     "base": 40,
+     "unit": "FT",
+     "waste_pct": 10,
+     "expected": 50,
+     "expected_rule": "40 ft x 1.10 = 44; EMT ships as 10-ft sticks, so round up to 50 ft (5 sticks)",
+     "verdict": "match",
+     "engine_order_qty": 50,
+     "engine_order_unit": "FT",
+     "engine_waste_pct": 10,
+     "engine_pack_count": 5,
+     "flagged_unknown_unit": false,
+     "score": "pass"
+    },
+    {
+     "line": "4+5",
+     "part": "THHN12BLK",
+     "desc": "THHN #12 BLACK",
+     "base": 350,
+     "unit": "FT",
+     "waste_pct": 0,
+     "expected": 500,
+     "expected_rule": "200 ft (2 C) + 150 ft = 350 ft; +10% length waste = 385; round up to 250-ft coils = 500 (2 coils)",
+     "verdict": "match",
+     "engine_order_qty": 500,
+     "engine_order_unit": "FT",
+     "engine_waste_pct": 10,
+     "engine_pack_count": 1,
+     "flagged_unknown_unit": false,
+     "score": "pass"
+    },
+    {
+     "line": "6",
+     "part": "MC122",
+     "desc": "12/2 MC CABLE",
+     "base": 300,
+     "unit": "FT",
+     "waste_pct": 10,
+     "expected": 500,
+     "expected_rule": "300 ft x 1.10 = 330; MC cable ships as 250-ft rolls, so round up to 500 ft (2 rolls)",
+     "verdict": "match",
+     "engine_order_qty": 500,
+     "engine_order_unit": "FT",
+     "engine_waste_pct": 10,
+     "engine_pack_count": 2,
+     "flagged_unknown_unit": false,
+     "score": "pass"
+    },
+    {
+     "line": "7",
+     "part": "C4S",
+     "desc": "4\" SQ COVER",
+     "base": 4,
+     "unit": "EA",
+     "waste_pct": 5,
+     "expected": 4,
+     "expected_rule": "Discrete fixture cover: a takeoff of 4 needs 4; 5% on a piece count yields 4.2, which is not an orderable quantity",
+     "verdict": "engine_overstates",
+     "engine_order_qty": 4.2,
+     "engine_order_unit": "EA",
+     "engine_waste_pct": 5,
+     "engine_pack_count": null,
+     "flagged_unknown_unit": true,
+     "score": "known_gap"
+    },
+    {
+     "line": "8",
+     "part": "PB225",
+     "desc": "PANELBOARD 225A MLO",
+     "base": 1,
+     "unit": "EA",
+     "waste_pct": 5,
+     "expected": 1,
+     "expected_rule": "One panelboard is one panelboard; 5% yields 1.05, which is not orderable",
+     "verdict": "engine_overstates",
+     "engine_order_qty": 1.05,
+     "engine_order_unit": "EA",
+     "engine_waste_pct": 5,
+     "engine_pack_count": null,
+     "flagged_unknown_unit": true,
+     "score": "known_gap"
+    },
+    {
+     "line": "9",
+     "part": "00123",
+     "desc": "1\" EMT COUPLING",
+     "base": 250,
+     "unit": "EA",
+     "waste_pct": 5,
+     "expected": 262.5,
+     "expected_rule": "2-1/2 C = 2.5 x 100 = 250 each; +5% = 262.5 (engine leaves fractional piece counts unrounded - see C4S/PB225/B44C for the same behaviour)",
+     "verdict": "match",
+     "engine_order_qty": 262.5,
+     "engine_order_unit": "EA",
+     "engine_waste_pct": 5,
+     "engine_pack_count": null,
+     "flagged_unknown_unit": false,
+     "score": "pass"
+    },
+    {
+     "line": "10",
+     "part": "FS1234",
+     "desc": "FIRESTANT CABLE",
+     "base": 1,
+     "unit": "EA",
+     "waste_pct": 5,
+     "expected": null,
+     "expected_rule": "UOM 'ZZZ' is not a unit; a human must resolve it. Correct behaviour is to flag, not silently order 1.05 each",
+     "verdict": "engine_flags",
+     "engine_order_qty": 1.05,
+     "engine_order_unit": "EA",
+     "engine_waste_pct": 5,
+     "engine_pack_count": null,
+     "flagged_unknown_unit": true,
+     "score": "pass"
+    },
+    {
+     "line": "11",
+     "part": "B44C",
+     "desc": "4x4 JUNCTION BOX W/ COVER",
+     "base": 10,
+     "unit": "EA",
+     "waste_pct": 5,
+     "expected": 10,
+     "expected_rule": "10 boxes is 10 boxes",
+     "verdict": "engine_overstates",
+     "engine_order_qty": 10.5,
+     "engine_order_unit": "EA",
+     "engine_waste_pct": 5,
+     "engine_pack_count": null,
+     "flagged_unknown_unit": false,
+     "score": "known_gap"
+    }
+   ],
+   "summary": {
+    "dataset": "bench01_electrical_mixed_units.csv",
+    "trade": "electrical",
+    "rows": 9,
+    "pass": 6,
+    "fail": 0,
+    "known_gap": 3,
+    "missing": 0,
+    "issues": 3,
+    "items": 10
+   },
+   "engine_issues": [
+    {
+     "row": 11,
+     "level": "warn",
+     "msg": "Unknown unit \"ZZZ\" kept as EA"
+    },
+    {
+     "row": 3,
+     "level": "info",
+     "msg": "Merged duplicate of row 2 (E-1 / 2ND FLOOR)"
+    },
+    {
+     "row": 13,
+     "level": "info",
+     "msg": "Merged duplicate of row 2 (E-2 / 4TH FLOOR)"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Takeoff-to-quote benchmark &mdash; Trade BOM Normalizer</title>
+<meta name="description" content="A deterministic, offline benchmark for the Trade BOM Normalizer engine: does a messy estimator takeoff become the right order quantity? Scores, rules and known gaps, published honestly.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230b5cad'/%3E%3Cpath d='M3 11l3-4 2.5 2.5L13 4' stroke='%23fff' stroke-width='1.8' fill='none'/%3E%3C/svg%3E">
+<style>
+  :root { color-scheme: light; --ink:#16212b; --mut:#5a6874; --line:#d9e0e6; --bg:#f6f8fa; --accent:#0b5cad; --ok:#1a7f4b; --gap:#9a6700; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--ink); background:#fff; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+  .eyebrow { color:var(--accent); font-weight:600; letter-spacing:.04em; text-transform:uppercase; font-size:12px; margin:0 0 6px; }
+  h1 { font-size: 30px; line-height:1.2; margin:0 0 10px; }
+  h2 { font-size: 19px; margin: 30px 0 10px; }
+  p { margin: 0 0 12px; }
+  a { color: var(--accent); }
+  .lede { color:var(--mut); font-size:16px; max-width: 70ch; }
+  #bench-root { min-height: 560px; }
+  .bench-score { font-size: 17px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding: 12px 14px; margin: 18px 0 6px; }
+  .bench-meta { color: var(--mut); font-size: 13px; margin-bottom: 18px; }
+  code { font: 13px/1.4 ui-monospace, Consolas, "SF Mono", Menlo, monospace; background:var(--bg); padding:1px 5px; border-radius:4px; }
+  table.bench-table { width:100%; border-collapse: collapse; font-size: 13.5px; background:#fff; }
+  .bench-table th, .bench-table td { border:1px solid var(--line); padding: 7px 9px; text-align:left; vertical-align: top; }
+  .bench-table th { background: var(--bg); font-weight:600; }
+  .bench-table td.ok  { color: var(--ok); font-weight:600; white-space:nowrap; }
+  .bench-table td.gap { color: var(--gap); font-weight:600; white-space:nowrap; }
+  .bench-table td.bad { color: var(--bad); font-weight:600; white-space:nowrap; }
+  .note { background: var(--bg); border-left: 3px solid var(--accent); padding: 10px 14px; margin: 14px 0; max-width: 80ch; }
+  ul { max-width: 80ch; }
+  footer { color: var(--mut); font-size: 12.5px; border-top:1px solid var(--line); padding-top: 14px; margin-top: 36px; }
+  @media (max-width: 720px) { .bench-table { font-size: 12px; } .bench-table th, .bench-table td { padding: 5px 6px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Trade BOM Normalizer &middot; benchmark</p>
+  <h1>Takeoff-to-quote benchmark</h1>
+  <p class="lede">Does a messy estimator takeoff become the right order quantity? A small, deterministic, offline benchmark with the rules written next to every expected value, and the gaps published rather than hidden.</p>
+  <p><a href="../">&larr; Back to the tool</a> &middot; <a href="https://github.com/cincinnatus-management/trade-bom-normalizer/tree/main/benchmark">Source and datasets on GitHub</a> &middot; <code>node benchmark/run.mjs</code> to reproduce</p>
+  <div id="bench-root">Loading results&hellip;</div>
+
+  <h2>Why this exists</h2>
+  <p>Anyone can show a tool that runs. The question a distributor or estimating team asks is whether it orders the right quantity on <em>their</em> kind of messy takeoff. This benchmark answers that with a file you can read in two minutes and a harness you can run in one.</p>
+
+  <h2>What building it found</h2>
+  <p>Row <code>00123</code> initially produced <strong>2.625 each</strong> instead of <strong>262.5</strong>. The dataset's header maps <code>UOM</code> to a column holding a sheet name, and the engine preferred <em>any</em> explicit UOM cell over the unit written inside the quantity cell. The engine now only lets a <strong>known</strong> UOM override a recognised unit in the quantity cell, with a regression test in <code>tests/run.mjs</code>. The existing 127 unit tests all passed while this was wrong, which is the reason to keep a benchmark alongside them.</p>
+
+  <h2>Known gap: waste on discrete piece counts</h2>
+  <p>The electrical trade profile applies 5% waste to every non-length, non-area item. For commodity fittings that is defensible; for a panelboard it yields <code>1.05 each</code>, which is not an orderable quantity. The engine does not round piece counts today. This is recorded as a gap, not adjusted away.</p>
+
+  <h2>Dataset and method</h2>
+  <ul>
+    <li><strong>Dataset:</strong> <code>benchmark/datasets/bench01_electrical_mixed_units.csv</code>, 12 takeoff lines, authored by Cincinnatus Management LLC, released under <strong>CC-BY-4.0</strong>.</li>
+    <li><strong>Expected values:</strong> <code>benchmark/expected/*.json</code>, hand-computed from the engine's documented rules (unit factors, the trade waste profile <code>default 5 / length 10 / pack 0</code>, vendor pack sizes: EMT 10-ft sticks, MC 250-ft rolls, THHN 250-ft coils).</li>
+    <li><strong>Scoring:</strong> <em>pass</em> = engine quantity and unit equal the expected value (or the engine raised the required unknown-unit warning). <em>known gap</em> = the dataset documents the engine overstates this row and it did. <em>fail</em> = anything else. <em>missing</em> = the part was dropped.</li>
+    <li><strong>Reproduce:</strong> <code>node tests/run.mjs</code> (129 checks) and <code>node benchmark/run.mjs</code> (writes <code>benchmark/results.json</code>). Node 20+, no dependencies, no network.</li>
+  </ul>
+
+  <footer>Trade BOM Normalizer &middot; Cincinnatus Management LLC &middot; 12060 Trotwood Dr, Austin, TX 78753-6967 &middot; datasets CC-BY-4.0 &middot; code and page generated from <code>benchmark/results.json</code>; the table above is never hand-edited.</footer>
+</div>
+<script src="page.js"></script>
+</body>
+</html>

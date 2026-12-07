@@ -460,7 +460,10 @@
       var qCell = cell(r, 'quantity');
       var qtok = parseQtyToken(qCell);
       var explicitUnit = String(cell(r, 'unit') || '').trim();
-      var unit = explicitUnit || qtok.unit || 'EA';
+      // A recognised unit written in the quantity cell ("2-1/2 C") outranks a UOM cell
+      // that is not a unit at all (a shifted column, a sheet name). Only a known UOM wins.
+      var explicitCu = canonicalUnit(explicitUnit);
+      var unit = (explicitUnit && explicitCu.known) ? explicitUnit : (qtok.unit || explicitUnit || 'EA');
       var qty = qtok.qty;
       if (isNaN(qty)) {
         issues.push({ row: i + 1, level: 'warn', msg: 'Unparsed quantity "' + qCell + '" treated as 0' });
