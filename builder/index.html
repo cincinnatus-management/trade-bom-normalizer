@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>White-label builder — build your distributor profile for the Trade BOM Normalizer</title>
+<meta name="description" content="Self-serve white-label builder for the Trade BOM Normalizer. Load your catalog aliases, pack rules and ERP export layout, preview them on a takeoff, and download a profile file for the fixed-price white-label build.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b5cad'/%3E%3Cpath d='M18 4 8 18h4l-2 10L22 14h-6l2-10z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .builder-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; align-items: start; }
+  .builder-grid > * { min-width: 0; }
+  @media (max-width: 860px) { .builder-grid { grid-template-columns: 1fr; } }
+  textarea.code { font: 12px/1.45 ui-monospace, Consolas, monospace; }
+  #profileOut { max-height: 360px; }
+  .brow { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin: 10px 0; }
+  .brow label { min-width: 150px; flex: 1 1 150px; }
+  #bmsg { min-height: 20px; font-size: 13px; margin: 8px 0 0; }
+  #bmsg.err { color: var(--warn); }
+  #bmsg.ok { color: var(--ok); }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .table-scroll table { min-width: 560px; }
+  .btn:disabled, .btn[disabled] { opacity: .5; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="lede">White-label builder for the Trade BOM Normalizer. Runs in your browser; nothing is uploaded.</p>
+    <h1>Build your distributor profile</h1>
+    <p class="lede">Load your SKU aliases, your pack sizes and waste factors, and your ERP's import columns. The builder applies them to a takeoff live so you can check the math before you buy. When it looks right, download the profile and email it to us for the fixed-price white-label build.</p>
+    <div class="cta">
+      <a href="#builder" class="btn">Open the builder</a>
+      <a href="../" class="btn ghost">Back to the free tool</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="builder" class="card">
+    <h2>1. Company and trade</h2>
+    <div class="brow">
+      <label>Company / profile name
+        <input id="bName" type="text" placeholder="Acme Electric Supply" maxlength="60" autocomplete="organization">
+      </label>
+      <label>Base trade
+        <select id="bTrade">
+          <option value="electrical">Electrical</option>
+          <option value="low_voltage">Low voltage</option>
+          <option value="hvac">HVAC</option>
+        </select>
+      </label>
+      <label>Profile slug (letters, digits, hyphens)
+        <input id="bSlug" type="text" placeholder="acme-style" maxlength="40">
+      </label>
+    </div>
+
+    <h2>2. SKU aliases: contractor part # &rarr; your stock #</h2>
+    <p class="muted small">Paste two columns (part number, your SKU) or load a catalog CSV. Header names are matched where present; otherwise the first two columns are used.</p>
+    <div class="brow">
+      <label class="file">Load catalog CSV <input type="file" id="bAliasFile" accept=".csv,.tsv,.txt"></label>
+      <button id="bAliasPreset" class="btn small ghost" type="button">Use 3-row example</button>
+    </div>
+    <textarea id="bAliases" class="code" rows="5" placeholder="part_number,your_sku&#10;EMT-075,34-075-EMT&#10;THHN12BLK,W-12-BLK&#10;MC122,C-MC-12-2" aria-label="SKU alias rows"></textarea>
+
+    <h2>3. Pack rules: how you sell conduit, wire and boxes</h2>
+    <p class="muted small">One rule per line: <code>quantity unit pack-name : text to match</code>, for example <code>10 FT stick : EMT CONDUIT</code>. Commas inside the match text mean "any of". Leave blank to keep only the built-in rules.</p>
+    <div class="brow">
+      <button id="bPackPreset" class="btn small ghost" type="button">Use 3-rule example</button>
+    </div>
+    <textarea id="bPacks" class="code" rows="4" placeholder="10 FT stick : EMT CONDUIT&#10;500 FT spool : THHN, XHHW&#10;25 EA box : JUNCTION BOX" aria-label="Pack rule rows"></textarea>
+    <div class="brow">
+      <label>Waste % default
+        <input id="bWasteDefault" type="number" min="0" max="100" step="1" value="5">
+      </label>
+      <label>Waste % length
+        <input id="bWasteLength" type="number" min="0" max="100" step="1" value="10">
+      </label>
+      <label>Waste % area
+        <input id="bWasteArea" type="number" min="0" max="100" step="1" value="10">
+      </label>
+      <label>Waste % pack
+        <input id="bWastePack" type="number" min="0" max="100" step="1" value="0">
+      </label>
+    </div>
+
+    <h2>4. ERP export layout</h2>
+    <p class="muted small">One column per line: <code>label : field</code>. Fields: erp_part, vendor_sku, description, qty, unit, location, line_item, manufacturer.</p>
+    <div class="brow">
+      <button id="bColPreset" class="btn small ghost" type="button">Use 4-column example</button>
+    </div>
+    <textarea id="bCols" class="code" rows="4" placeholder="Part Number : erp_part&#10;Your SKU : vendor_sku&#10;Qty Ordered : qty&#10;UOM : unit" aria-label="ERP column rows"></textarea>
+    <p id="bmsg" role="status" aria-live="polite"></p>
+  </section>
+
+  <div class="builder-grid">
+    <section id="preview" class="card">
+      <h2>5. Preview on a takeoff</h2>
+      <div class="stats" id="bStats"></div>
+      <div class="brow">
+        <label class="file">Test on your own takeoff <input type="file" id="bOwnFile" accept=".csv,.tsv,.txt"></label>
+        <button id="bRun" class="btn small" type="button">Re-run preview</button>
+        <button id="bResetSample" class="btn small ghost" type="button">Back to sample takeoff</button>
+      </div>
+      <div id="bOut"><p class="muted">Preview appears here once the profile validates.</p></div>
+    </section>
+
+    <section id="download" class="card">
+      <h2>6. Download and send</h2>
+      <p><b>US $750, one-time, one profile.</b> Download the validated profile and email the file to <a href="mailto:info@cincinnatusmanagement.com?subject=Trade%20BOM%20Normalizer%20white-label">info@cincinnatusmanagement.com</a>. We reply in writing with fixed price and scope; nothing is invoiced until both sides have signed.</p>
+      <div class="brow">
+        <button id="bDownload" class="btn" type="button">Download profile (.json)</button>
+        <button id="bCopyMail" class="btn small ghost" type="button">Copy summary for your email</button>
+      </div>
+      <textarea id="profileOut" class="code" rows="10" readonly aria-label="Generated profile JSON"></textarea>
+      <p class="muted small">Price and terms: <a href="../#white-label">white-label section of the free tool</a>.</p>
+      <p class="muted small">Operated by Cincinnatus Management LLC, 12060 Trotwood Dr, Austin, TX 78753-6967. Product names (Eclipse, Prophet 21, Accubid, ConEst) are trademarks of their owners and are referenced only to describe import formats; no affiliation is implied.</p>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">
+  <p class="muted small">&copy; 2026 Cincinnatus Management LLC &middot; Austin, TX &middot; <a href="mailto:info@cincinnatusmanagement.com">info@cincinnatusmanagement.com</a> &middot; All processing happens in your browser; no data is transmitted or stored on a server.</p>
+</footer>
+
+<script src="../engine.js"></script>
+<script src="builder.js"></script>
+</body>
+</html>
