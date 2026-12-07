@@ -112,9 +112,76 @@
     return { ok: errors.length === 0, errors: errors, lines: lines, skipped: skipped };
   }
 
+  // Budget for the percent-encoded email body. Desktop Outlook truncates a
+  // mailto: body near 2,000 characters, so the full line list is only put in
+  // the email while it fits; otherwise the body is a cover note and the buyer
+  // attaches the CSV (which every desk accepts and which carries every line).
+  var BODY_ENCODED_LIMIT = 1700;
+
   function validEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim()); }
 
-  // contact: { contact_name, contact_email, company }. Returns array of problems.
+  // Length a string will have after encodeURIComponent. The encoder writes one
+  // "%XX" per UTF-8 byte for everything except the unreserved ASCII set, so:
+  // unreserved ASCII = 1, any other byte = 3. A 2-byte character (e) is
+  // therefore 6, not 3, and an emoji is 12, not 6.
+  function encodedLength(s) {
+    var n = 0, i, c;
+    for (i = 0; i < s.length; i++) {
+      c = s.charCodeAt(i);
+      if (c < 0x80) n += UNSAFE_ASCII.test(s[i]) ? 3 : 1;
+      else if (c < 0x800) n += 6;                                  // 2 bytes
+      else if (c >= 0xD800 && c <= 0xDBFF) { n += 12; i++; }       // 4 bytes (pair)
+      else n += 9;                                                 // 3 bytes
+    }
+    return n;
+  }
+  var UNSAFE_ASCII = /[^A-Za-z0-9\-_.!~*'()]/;
+
+  // Plain-text email body. Lists the lines only while the encoded body stays
+  // within what mail clients carry; after that it is a summary cover note.
+  // Always returns a string (public API).
+  function toEmailBody(contact, lines, extra, tool) {
+    extra = extra || {};
+    function head() {
+      var h = [];
+      h.push('Hello,');
+      h.push('');
+      h.push('Please quote the attached material takeoff (' + plural(lines.length, 'line') + '). Quantities include pack rounding and waste.');
+      if (extra.need_by) h.push('Needed by: ' + clip(extra.need_by, 40));
+      if (extra.ship_to) h.push('Ship to: ' + clip(extra.ship_to, 300));
+      if (extra.notes) h.push('Notes: ' + clip(extra.notes, 500));
+      return h;
+    }
+    function tail() {
+      var t = [];
+      t.push('');
+      t.push('Reply to ' + contact.contact_name + (contact.company ? ' at ' + contact.company : '') + ' <' + contact.contact_email + '>.');
+      t.push('');
+      t.push('--');
+      t.push('Quantities and units were normalised with ' + (tool || 'Trade BOM Normalizer') + '. The CSV attachment has the same lines.');
+      return t;
+    }
+    var mid = [''];
+    mid.push('Line\tQty\tUnit\tMfr\tPart #\tDescription');
+    lines.forEach(function (l) {
+      mid.push([l.line_number, l.quantity, l.unit, l.manufacturer, l.part_number, l.description].join('\t'));
+    });
+    var full = head().concat(mid, tail()).join('\n');
+    if (encodedLength(full) <= BODY_ENCODED_LIMIT) return full;
+
+    // Too long for the link: same facts, bounded length.
+    var units = {};
+    lines.forEach(function (l) { units[l.unit] = (units[l.unit] || 0) + l.quantity; });
+    var unitNames = Object.keys(units).sort();
+    var sum = head().concat([''], ['Summary by unit (full detail in the attached CSV):'], unitNames.map(function (u) { return '  ' + units[u] + ' ' + u; }), tail()).join('\n');
+    if (encodedLength(sum) <= BODY_ENCODED_LIMIT) return sum;
+
+    // Even the unit summary is too long (many distinct units): totals only.
+    var tiny = head().concat([''], [unitNames.length + ' different units across ' + plural(lines.length, 'line') + '; the attached CSV has every line with its unit.'], tail()).join('\n');
+    return tiny;
+  }
+
+  // Contact validation returns an array of problems.
   function validateContact(contact) {
     contact = contact || {};
     var errs = [];
@@ -131,38 +198,26 @@
   function csvField(v) { return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"'; }
   function toCSV(lines) {
     var rows = [['Line', 'Quantity', 'Unit', 'Manufacturer', 'Part Number', 'Description', 'Location', 'Notes']];
-    lines.forEach(function (l) {
-      rows.push([l.line_number, l.quantity, l.unit, l.manufacturer, l.part_number, l.description, l.location, l.notes]);
-    });
+    lines.forEach(function (l) { rows.push([l.line_number, l.quantity, l.unit, l.manufacturer, l.part_number, l.description, l.location, l.notes]); });
     return rows.map(function (r) { return r.map(csvField).join(','); }).join('\r\n') + '\r\n';
+  }
+
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+
+  // Count of distinct items, useful when many source rows merged into one line.
+  function countSourceRows(lines) {
+    var n = 0;
+    lines.forEach(function (l) {
+      var m = /(\d+)(?:-(\d+))?$/.exec(String(l.line_number || ''));
+      if (!m) return;
+      n += m[2] ? (Number(m[2]) - Number(m[1]) + 1) : 1;
+    });
+    return n;
   }
 
   function subject(contact, n) {
     var who = contact && contact.company ? contact.company : (contact && contact.contact_name) || 'Contractor';
     return 'RFQ: ' + n + '-line material takeoff from ' + who;
-  }
-
-  // Plain-text body for the email draft. `tool` = name credited in the provenance line.
-  function toEmailBody(contact, lines, extra, tool) {
-    extra = extra || {};
-    var b = [];
-    b.push('Hello,');
-    b.push('');
-    b.push('Please quote the attached material takeoff (' + lines.length + ' line' + (lines.length === 1 ? '' : 's') + '). Quantities include pack rounding and waste.');
-    if (extra.need_by) b.push('Needed by: ' + clip(extra.need_by, 40));
-    if (extra.ship_to) b.push('Ship to: ' + clip(extra.ship_to, 300));
-    if (extra.notes) b.push('Notes: ' + clip(extra.notes, 500));
-    b.push('');
-    b.push('Line\tQty\tUnit\tMfr\tPart #\tDescription');
-    lines.forEach(function (l) {
-      b.push([l.line_number, l.quantity, l.unit, l.manufacturer, l.part_number, l.description].join('\t'));
-    });
-    b.push('');
-    b.push('Reply to ' + contact.contact_name + (contact.company ? ' at ' + contact.company : '') + ' <' + contact.contact_email + '>.');
-    b.push('');
-    b.push('--');
-    b.push('Quantities and units were normalised with ' + (tool || 'Trade BOM Normalizer') + '. The CSV attachment has the same lines.');
-    return b.join('\n');
   }
 
   // Build everything the UI needs for one desk. Never throws on bad input.
@@ -191,12 +246,15 @@
       csv: toCSV(lines),
       subject: subj,
       body: body,
-      mailto: mailto
+      mailto: mailto,
+      // true when the email lists every line; false when it is a summary cover note
+      bodyListsLines: body.indexOf('Line\tQty\tUnit') !== -1
     };
   }
 
   var API = {
     MAX_LINES: MAX_LINES,
+    BODY_ENCODED_LIMIT: BODY_ENCODED_LIMIT,
     DESKS: DESKS,
     DEFAULT_DESK: DEFAULT_DESK,
     listDesks: listDesks,
@@ -204,6 +262,7 @@
     buildQuoteLines: buildQuoteLines,
     validateContact: validateContact,
     validEmail: validEmail,
+    encodedLength: encodedLength,
     toCSV: toCSV,
     toEmailBody: toEmailBody,
     buildHandoff: buildHandoff

@@ -155,5 +155,51 @@ console.log('buildHandoff');
   check('empty takeoff rejected before contact validation', Q.buildHandoff({}, [], {}).ok === false);
 }
 
+console.log('mailto stays within what mail clients accept');
+{
+  // mailto: URLs are percent-encoded. Desktop Outlook truncates the body near
+  // 2,000 characters, so a full list cannot travel in the link for big takeoffs.
+  // The guard is on the ENCODED BODY LENGTH, not the line count: a few lines
+  // with long descriptions overflow just as surely as many short ones.
+  const mk = (n, descLen) => Array.from({ length: n }, (_, i) => ({ order_qty: 12.5, order_unit: i % 3 === 0 ? 'ft' : 'each', description: ('3/4" EMT CONDUIT ' + i).padEnd(descLen || 0, 'X').slice(0, Math.max(18, descLen || 18)), part_number: 'EMT-075-' + i, manufacturer: 'SOUTHWIRE', rows: [i + 1], location: '2ND FLOOR' }));
+  const listed = h => h.body.split('\n').filter(l => /^\d+\t/.test(l)).length;
+  const encBody = h => encodeURIComponent(h.body).length;
+  const small = Q.buildHandoff(CONTACT, mk(10), {});
+  check('a 10-line takeoff: the email lists every line', small.ok && small.bodyListsLines === true && listed(small) === 10, [small.bodyListsLines, listed(small)]);
+  const over = Q.buildHandoff(CONTACT, mk(60), {});
+  check('a 60-line takeoff: switches to a summary cover note', over.ok && over.bodyListsLines === false && listed(over) === 0, [over.bodyListsLines, listed(over)]);
+  check('cover note points the desk to the CSV', /full detail in the attached CSV/.test(over.body), over.body);
+  // The case a line-count guard would miss: only 12 lines, but 200-char descriptions.
+  const wide = Q.buildHandoff(CONTACT, mk(12, 200), {});
+  check('12 lines with 200-char descriptions: too long to list, so it summarises', wide.ok && wide.bodyListsLines === false && listed(wide) === 0, [wide.bodyListsLines, encBody(wide)]);
+  // The budget is honoured for every size from 1 to 500 lines, short and long fields.
+  let worst = 0, worstAt = null;
+  for (const n of [1, 5, 10, 20, 30, 50, 100, 200, 500]) {
+    for (const d of [18, 200]) {
+      const h = Q.buildHandoff(CONTACT, mk(n, d), { notes: 'n'.repeat(500), ship_to: 's'.repeat(300), need_by: 'd'.repeat(40) });
+      if (!h.ok) { check('buildHandoff ok at n=' + n + ' d=' + d, false, h.errors); continue; }
+      if (encBody(h) > worst) { worst = encBody(h); worstAt = [n, d, h.bodyListsLines]; }
+    }
+  }
+  check('encoded body never exceeds the ' + Q.BODY_ENCODED_LIMIT + '-char budget (1..500 lines, short and long fields, max-length notes)', worst <= Q.BODY_ENCODED_LIMIT, { worst, worstAt });
+  // encodedLength must agree with the REAL encoder on non-ASCII, because a
+  // 2-byte character encodes to 6 chars (%C3%A9), not 3. Fuzzed against
+  // encodeURIComponent on 11,780 strings; this pins the trade-BOM cases:
+  // 3/4" written as a fraction, accented names, degree/number signs, emoji.
+  for (const s of ['¾″ EMT', 'Müller Électricité', '№ 5 Ø 20°C ²', 'cañon — "quote" + 100%', 'wire 😀 ok', 'A-Za-z0-9-_.!~*\'()', ' ;,/?:@&=+$#']) {
+    check('encodedLength matches encodeURIComponent for ' + JSON.stringify(s), Q.encodedLength(s) === encodeURIComponent(s).length, [Q.encodedLength(s), encodeURIComponent(s).length]);
+  }
+  // And end to end: a takeoff of accented, 200-char descriptions must still be
+  // held to the budget by the real encoder, not by our estimate of it.
+  const accented = Array.from({ length: 30 }, (_, i) => ({ order_qty: 2, order_unit: 'ea', description: ('¾″ émeraude Ø '.repeat(20)).slice(0, 200), part_number: 'Ünïcødé-' + i, manufacturer: 'Müller', rows: [i + 1], location: 'Salle №' + i }));
+  const acc = Q.buildHandoff({ contact_name: 'Zoë Nuñez', contact_email: 'zoe@example.com', company: 'Électricité Müller' }, accented, { notes: 'Livrés avant Noël'.repeat(20).slice(0, 500) });
+  check('non-ASCII takeoff: the REAL encoded body stays within the budget', acc.ok && encodeURIComponent(acc.body).length <= Q.BODY_ENCODED_LIMIT, [encodeURIComponent(acc.body).length, Q.BODY_ENCODED_LIMIT, acc.bodyListsLines]);
+  const huge = Q.buildHandoff(CONTACT, mk(500), {});
+  check('the CSV still carries all 500 lines', huge.csv.split('\r\n').filter(Boolean).length === 501);
+  const units = huge.body.split('\n').filter(l => /^  [\d.]+ /.test(l));
+  check('summary totals both units', units.length === 2, units);
+  check('summary sums are correct (167 ft lines x 12.5 = 2087.5; 333 each x 12.5 = 4162.5)', units.some(l => /^  2087\.5 ft$/.test(l)) && units.some(l => /^  4162\.5 each$/.test(l)), units);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

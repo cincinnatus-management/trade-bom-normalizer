@@ -49,6 +49,10 @@ table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
 .issues { margin-top: 12px; font-size: 13px; }
 .issues li.warn { color: var(--warn); }
 .issues li.info { color: var(--muted); }
+/* A blocking problem the buyer must act on before sending (e.g. the CSV must be
+   attached). Reuses the existing amber warning tokens so it matches the table. */
+.warn-text { margin: 10px 0 0; padding: 10px 12px; border: 1px solid #f0cf9a; border-left: 3px solid var(--warn); border-radius: 6px; background: #fff7e8; color: #6b4300; font-size: 14px; line-height: 1.45; }
+.warn-text b { color: var(--warn); }
 /* On phones a 6-column table cannot fit; keep the first three columns and let
    the description wrap instead of pushing the card wider. */
 @media (max-width: 480px) {

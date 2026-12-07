@@ -66,7 +66,12 @@
       return;
     }
     var total = out.lines.length;
-    $('qOut').innerHTML = deskNote(desk) +
+    // When the email body is only a summary (long takeoffs, see BODY_ENCODED_LIMIT
+    // in quote.js), the desk can only price from the CSV - say so, prominently.
+    var attachHtml = out.bodyListsLines ? '' :
+      '<p class="warn-text"><b>Attach the CSV before you send.</b> This takeoff is too long for an email link, ' +
+      'so the draft carries a summary by unit only. The desk needs the full list: download the CSV below and add it as an attachment.</p>';
+    $('qOut').innerHTML = deskNote(desk) + attachHtml +
       '<div class="stats"><div><b>' + total + '</b> lines to send</div>' +
       '<div><b>' + (out.skipped ? out.skipped.length : 0) + '</b> not sent</div>' +
       '<div><b>By email</b> to ' + esc(desk.name) + '</div></div>' +
@@ -104,7 +109,7 @@
     if (!last || !last.ok) return;
     // Opens the buyer's mail client with the draft; the CSV still needs attaching.
     window.location.href = last.mailto;
-    flash($('qEmailRfq'), 'Draft opened - attach the CSV');
+    flash($('qEmailRfq'), last.bodyListsLines ? 'Draft opened - attach the CSV' : 'Draft opened - you MUST attach the CSV');
   });
 
   $('qCopyBody').addEventListener('click', function () {
