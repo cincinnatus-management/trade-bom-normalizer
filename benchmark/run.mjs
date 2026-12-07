@@ -46,5 +46,8 @@ for (const r of results) {
 console.log(`TOTAL rows=${totals.rows} pass=${totals.pass} fail=${totals.fail} known_gap=${totals.known_gap} missing=${totals.missing}`);
 
 function sha256(buf) {
-  return require('node:crypto').createHash('sha256').update(buf).digest('hex');
+  // Hash LF-normalised bytes so the value matches the committed file GitHub Pages serves,
+  // not a CRLF working copy produced by core.autocrlf=true on Windows.
+  const lf = Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+  return require('node:crypto').createHash('sha256').update(lf).digest('hex');
 }
