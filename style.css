@@ -23,8 +23,8 @@ h3 { font-size: 16px; margin-top: 22px; }
 .btn.ghost { background: transparent; color: inherit; border: 1px solid currentColor; }
 .btn:disabled { opacity: .5; cursor: not-allowed; filter: none; }
 .btn.disabled { opacity: .5; cursor: not-allowed; }
-.tabs { display: flex; gap: 20px; padding-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); background: #fff; }
-.tabs a { text-decoration: none; color: var(--muted); font-weight: 500; }
+.tabs { display: flex; gap: 20px; padding-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); background: #fff; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.tabs a { text-decoration: none; color: var(--muted); font-weight: 500; white-space: nowrap; flex: none; }
 .tabs a:hover { color: var(--ink); }
 main { padding-bottom: 40px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 24px; margin: 24px 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }

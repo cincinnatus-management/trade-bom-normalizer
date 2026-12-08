@@ -35,15 +35,29 @@ the desks are third parties with no affiliation to Cincinnatus, and the desk pag
 last checked on 2026-12-07. Lines with an unknown unit or zero quantity are left out and
 listed, so a desk never receives a line that could be mispriced.
 
+## Price File Cleaner
+
+`price/` is a sibling tool for the files that come the other way: vendor price updates.
+Load a vendor CSV or TSV, tick the rules your ERP import expects per column (plain number,
+whole number, must not be blank, upper-case), add exact value swaps such as `FT.` -> `FT`,
+and it returns a cleaned CSV plus a change log. Every cell changed is listed with its old
+and new value; every cell it will not guess (a blank required field, `N/A` in a price
+column, an over-length value) is listed as an open item and left exactly as sent. No row
+or column is dropped. The rules save as one small JSON file per vendor, which reloads on
+the vendor's next update. Live at <https://cincinnatus-management.github.io/trade-bom-normalizer/price/>.
+
 ## Tests
 
     node tests/run.mjs
     node tests/quote.mjs
+    node tests/price.mjs
 
 129 assertions covering the CSV parser, header mapping, unit conversion, pack rounding, waste,
 duplicate merging, part-number hygiene, CSV/ERP export, and the three trade fixtures in
-`tests/fixtures/` (electrical, HVAC, low-voltage). `tests/quote.mjs` adds 49 assertions for
+`tests/fixtures/` (electrical, HVAC, low-voltage). `tests/quote.mjs` adds 65 assertions for
 the quote-desk handoff: line selection, CSV quoting, the email draft and desk routing.
+`tests/price.mjs` adds 58 for the price cleaner: strict number parsing, decimal-mark
+detection, header matching, the never-guess rules, change logging and rule-file validation.
 
 ## Privacy
 

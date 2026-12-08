@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price File Cleaner — tidy a vendor price file, with a change log and a reusable rule file</title>
+<meta name="description" content="Free, client-side cleaner for distributor vendor price files. Trim spaces, normalise numbers and units, flag what needs a human, and save the rules as a per-vendor file that reapplies next update. Nothing is uploaded.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b5cad'/%3E%3Cpath d='M18 4 8 18h6l-2 10L22 14h-6l2-10z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .pc-head { background: linear-gradient(135deg, #0b2a4a, #0b5cad); color: #fff; padding: 40px 0 28px; }
+  .pc-head h1 { font-size: 32px; }
+  .pc-head .lede { max-width: 780px; font-size: 16px; opacity: .95; margin: 0; }
+  .pc-head .kicker { text-transform: uppercase; letter-spacing: .12em; font-size: 12px; opacity: .85; margin: 0 0 10px; }
+  .pc-head a { color: #fff; }
+  .pc-stats { display: flex; gap: 18px; flex-wrap: wrap; margin: 12px 0 4px; }
+  .pc-stats span { background: var(--acc2); border-radius: 6px; padding: 6px 12px; font-size: 14px; }
+  .pc-stats b { font-size: 17px; }
+  .pc-stats .bad { background: #fbe9d7; }
+  .pc-rules label.chk { display: inline-flex; gap: 6px; align-items: center; margin-right: 16px; font-weight: 400; }
+  .pc-rules .col-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+  .pc-rules .col-list label { display: inline-flex; gap: 5px; align-items: center; font-weight: 400; font-size: 13px; background: #eef1f4; border-radius: 5px; padding: 4px 8px; margin: 0; }
+  textarea.monospace, .pc-out textarea { font: 13px/1.45 ui-monospace, Consolas, "SF Mono", monospace; }
+  .pc-kv { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; max-width: 620px; margin: 8px 0; }
+  .pc-section { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 6px; }
+</style>
+</head>
+<body>
+<header class="pc-head">
+  <div class="wrap">
+    <p class="kicker">Free &middot; client-side &middot; nothing uploaded &middot; <a href="../">Trade BOM Normalizer</a></p>
+    <h1>Price File Cleaner</h1>
+    <p class="lede">Vendors send price updates as spreadsheets that never quite fit your ERP import: stray spaces, curly quotes, <code>N/A</code> in a cost column, <code>FT.</code> against <code>FT</code>. Load the file, tick the rules your import expects, and get back a cleaned CSV plus a change log that lists every cell changed and every cell left for you to decide. Save the rules once per vendor and they reapply on the next update.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="pc-file" class="card">
+    <h2>1. Load the vendor price file</h2>
+    <p class="muted">CSV or TSV with a header row. The file is read in your browser and never sent anywhere.</p>
+    <div class="toolbar">
+      <label class="file">Load file <input type="file" id="pcFile" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
+      <button id="pcSample" class="btn small" type="button">Load sample</button>
+      <button id="pcClear" class="btn small ghost" type="button">Clear</button>
+      <span id="pcFileName" class="muted small"></span>
+    </div>
+    <textarea id="pcInput" rows="9" spellcheck="false" aria-label="Vendor price file contents" placeholder="Part Number,Description,UOM,List Price,Cost&#10;E-2401-THHN,&quot;THHN 12 AWG Black 500FT Roll&quot;,RL, $182.40 , 121.60"></textarea>
+  </section>
+
+  <section id="pc-rules" class="card">
+    <h2>2. Say what your import expects <span class="pill" id="pcVendorBadge">no rule file loaded</span></h2>
+    <p class="muted">Check the columns your ERP import has rules for. Pick only what you know: anything left unchecked is passed through unchanged.</p>
+    <div class="pc-rules">
+      <div>
+        <label class="chk"><input type="checkbox" id="pcTrim" checked> Trim spaces</label>
+        <label class="chk"><input type="checkbox" id="pcCurly" checked> Fix curly quotes and dashes</label>
+        <label class="chk"><input type="checkbox" id="pcCollapse"> Collapse repeated spaces inside cells</label>
+      </div>
+      <div class="pc-section"><h3>Columns</h3><p class="muted small">Tick a box in each row to apply that rule to the column.</p><div id="pcColumns"></div></div>
+      <div class="pc-section">
+        <h3>Numbers</h3>
+        <div class="row">
+          <label>Decimal mark
+            <select id="pcDecimal">
+              <option value="auto">Detect from the file</option>
+              <option value=".">Point (1,234.56)</option>
+              <option value=",">Comma (1.234,56)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="pc-section">
+        <h3>Value replacements</h3>
+        <p class="muted small">Exact, case-insensitive swaps, for example <code>FT.</code> &rarr; <code>FT</code>. Anything else is left alone and listed.</p>
+        <div class="pc-kv">
+          <select id="pcMapCol" aria-label="Column for the value replacement"></select>
+          <input id="pcMapFrom" placeholder="Vendor sends (e.g. FT.)">
+          <input id="pcMapTo" placeholder="Your import wants (e.g. FT)">
+        </div>
+        <div class="row"><button id="pcMapAdd" class="btn small" type="button">Add replacement</button><span id="pcMapMsg" class="muted small"></span></div>
+        <div id="pcMapList" class="col-list"></div>
+      </div>
+      <div class="pc-section">
+        <h3>Rule file</h3>
+        <p class="muted small">These choices save as one small file per vendor. Load it next time the same vendor sends an update and every rule reapplies.</p>
+        <div class="row">
+          <input id="pcVendor" type="text" placeholder="Vendor name (e.g. Acme Wire &amp; Cable)" aria-label="Vendor name">
+          <button id="pcRulesSave" class="btn small" type="button">Save rule file</button>
+          <label class="file">Load rule file <input type="file" id="pcRulesLoad" accept=".json,application/json"></label>
+          <button id="pcRulesDownload" class="btn small ghost" type="button">Download rule file</button>
+        </div>
+        <p id="pcRulesMsg" class="muted small"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="pc-run" class="card">
+    <h2>3. Clean the file</h2>
+    <div class="row">
+      <button id="pcRun" class="btn">Clean the file</button>
+      <button id="pcDownload" class="btn small ghost" type="button" disabled>Download cleaned CSV</button>
+      <button id="pcDownloadLog" class="btn small ghost" type="button" disabled>Download change log</button>
+    </div>
+    <div id="pcStats" class="pc-stats" hidden></div>
+    <h3>Cleaned file <span class="muted small">(first 200 rows shown; the download has all of them)</span></h3>
+    <textarea id="pcOut" class="monospace" rows="9" readonly aria-label="Cleaned file preview"></textarea>
+    <h3>Change log</h3>
+    <textarea id="pcLog" class="monospace" rows="9" readonly aria-label="Change log"></textarea>
+    <h3 id="pcOpenTitle" hidden>Open items</h3>
+    <ul id="pcOpen" class="issues"></ul>
+  </section>
+
+  <section id="pc-paid" class="card">
+    <h2>Want the rule file built for you?</h2>
+    <p>Send one real vendor price file and one example of a row your ERP already imported correctly. We return the cleaned file with its change log, free, and name anything the file cannot tell us. If it works for you, keep the reusable per-vendor rule file: <b>US $400 per vendor</b>, or <b>US $1,000 for three vendors</b>. A one-time cleanup of a single file up to 5,000 rows is <b>US $600</b>. Scope and price are agreed in writing before any paid work.</p>
+    <p class="muted small">Operated by Cincinnatus Management LLC, 12060 Trotwood Dr, Austin, TX 78753-6967. Async written contact only: <a href="mailto:info@cincinnatusmanagement.com?subject=Price%20file%20cleanup">info@cincinnatusmanagement.com</a>. All processing happens in your browser; no data is transmitted or stored on a server.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p class="muted small">&copy; 2026 Cincinnatus Management LLC &middot; Austin, TX &middot; <a href="../">Trade BOM Normalizer</a></p>
+</footer>
+
+<script src="price-engine.js"></script>
+<script src="price-app.js"></script>
+</body>
+</html>
