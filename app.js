@@ -24,16 +24,35 @@
   function loadJSON(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
+  // ---------- DOM builder (no innerHTML: user CSV data only ever lands in textContent) ----------
+  function el(tag, attrs, children) {
+    var n = document.createElement(tag);
+    if (attrs) { Object.keys(attrs).forEach(function (k) { if (k === 'class') { n.className = attrs[k]; } else if (k === 'colspan') { n.setAttribute('colspan', attrs[k]); } else { n.setAttribute(k, attrs[k]); } }); }
+    if (children != null) { (Array.isArray(children) ? children : [children]).forEach(function (c) { n.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c); }); }
+    return n;
+  }
+  function clear(n) { while (n.firstChild) { n.removeChild(n.firstChild); } }
+
   // ---------- aliases (vendor SKU alias map) ----------
   function renderAliases() {
     var keys = Object.keys(state.aliases);
-    var rows = keys.length ? keys.map(function (k) {
-      var v = state.aliases[k];
-      var pretty = k.split('|');
-      return '<tr><td><code>' + esc(pretty[1] || '') + '</code></td><td><code>' + esc(pretty[0] || '') + '</code></td><td><code>' + esc(v) + '</code></td>' +
-        '<td><button class="link" data-del="' + esc(k) + '">remove</button></td></tr>';
-    }).join('') : '<tr><td colspan="4" class="muted">No aliases yet. Add one below or import a catalog CSV (columns: part number, your SKU).</td></tr>';
-    $('aliasRows').innerHTML = rows;
+    var host = $('aliasRows');
+    clear(host);
+    if (!keys.length) {
+      host.appendChild(el('tr', null, el('td', { colspan: '4', class: 'muted' }, 'No aliases yet. Add one below or import a catalog CSV (columns: part number, your SKU).')));
+    } else {
+      keys.forEach(function (k) {
+        var v = state.aliases[k];
+        var pretty = k.split('|');
+        var btn = el('button', { class: 'link', 'data-del': k }, 'remove');
+        host.appendChild(el('tr', null, [
+          el('td', null, el('code', null, pretty[1] || '')),
+          el('td', null, el('code', null, pretty[0] || '')),
+          el('td', null, el('code', null, v)),
+          el('td', null, btn)
+        ]));
+      });
+    }
     $('aliasCount').textContent = keys.length;
   }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -91,7 +110,7 @@
   $('sampleBtn').addEventListener('click', function () {
     $('input').value = SAMPLE; $('fileName').textContent = 'sample electrical takeoff'; rerun();
   });
-  $('clearBtn').addEventListener('click', function () { $('input').value = ''; $('fileName').textContent = ''; $('out').innerHTML = ''; state.result = null; });
+  $('clearBtn').addEventListener('click', function () { $('input').value = ''; $('fileName').textContent = ''; clear($('out')); state.result = null; });
 
   ['trade', 'waste'].forEach(function (id) { $(id).addEventListener('change', rerun); });
   $('template').addEventListener('change', function () { state.template = $('template').value; if (state.result) renderExport(); });
@@ -100,7 +119,7 @@
 
   function rerun() {
     var text = $('input').value;
-    if (!text.trim()) { $('out').innerHTML = '<p class="muted">Paste a BOM or load a file to begin.</p>'; return; }
+    if (!text.trim()) { var host = $('out'); clear(host); host.appendChild(el('p', { class: 'muted' }, 'Paste a BOM or load a file to begin.')); return; }
     state.trade = $('trade').value;
     var wasteSel = $('waste').value;
     var opts = { trade: state.trade };
@@ -127,29 +146,45 @@
 
   function render(res) {
     var items = res.items, issues = res.issues;
-    var html = '';
-    html += '<div class="stats">' +
-      '<div><b>' + items.length + '</b> merged lines</div>' +
-      '<div><b>' + issues.filter(function (i) { return i.level === 'info'; }).length + '</b> duplicates merged</div>' +
-      '<div><b>' + issues.filter(function (i) { return i.level === 'warn'; }).length + '</b> warnings</div>' +
-      '<div><b>' + (res.aliasHits || 0) + '</b> SKU aliases matched</div>' +
-      '<div><b>' + $('template').selectedOptions[0].textContent + '</b> export</div>' +
-      '</div>';
-    html += '<table class="grid"><thead><tr><th>Row(s)</th><th>Description</th><th>Part #</th><th>Raw</th><th>Base</th><th>Waste</th><th>Pack rule</th><th class="num">Order qty</th><th>Unit</th><th>Your SKU</th></tr></thead><tbody>';
+    var countLevel = function (lvl) { return issues.filter(function (i) { return i.level === lvl; }).length; };
+    var stat = function (v, label) { return el('div', null, [el('b', null, v), label]); };
+    var out = $('out');
+    clear(out);
+    out.appendChild(el('div', { class: 'stats' }, [
+      stat(items.length, ' merged lines'),
+      stat(countLevel('info'), ' duplicates merged'),
+      stat(countLevel('warn'), ' warnings'),
+      stat(res.aliasHits || 0, ' SKU aliases matched'),
+      stat($('template').selectedOptions[0].textContent, ' export')
+    ]));
+    var thead = el('thead', null, el('tr', null, ['Row(s)', 'Description', 'Part #', 'Raw', 'Base', 'Waste', 'Pack rule', 'Order qty', 'Unit', 'Your SKU'].map(function (h, idx) {
+      return idx === 7 ? el('th', { class: 'num' }, h) : el('th', null, h);
+    })));
+    var tbody = el('tbody');
     items.forEach(function (it) {
       var warn = issues.some(function (i) { return i.row === it.row && i.level === 'warn'; });
-      html += '<tr' + (warn ? ' class="warn"' : '') + '><td>' + esc(it.rows.join(', ')) + '</td><td>' + esc(it.description) + '</td><td><code>' + esc(it.part_number) + '</code></td>' +
-        '<td>' + esc(it.qty_raw + ' ' + it.unit_raw) + '</td><td>' + esc(Math.round(it.qty_base * 1e4) / 1e4 + ' ' + it.unit_base) + '</td>' +
-        '<td>' + it.waste_pct + '%</td><td>' + esc(it.pack_rule || '-') + '</td>' +
-        '<td class="num"><b>' + it.order_qty + '</b></td><td>' + esc(it.order_unit) + '</td><td><code>' + esc(it.vendor_sku || '') + '</code></td></tr>';
+      var r4 = function (x) { return Math.round(x * 1e4) / 1e4; };
+      tbody.appendChild(el('tr', warn ? { class: 'warn' } : null, [
+        el('td', null, it.rows.join(', ')),
+        el('td', null, it.description),
+        el('td', null, el('code', null, it.part_number)),
+        el('td', null, it.qty_raw + ' ' + it.unit_raw),
+        el('td', null, r4(it.qty_base) + ' ' + it.unit_base),
+        el('td', null, it.waste_pct + '%'),
+        el('td', null, it.pack_rule || '-'),
+        el('td', { class: 'num' }, el('b', null, it.order_qty)),
+        el('td', null, it.order_unit),
+        el('td', null, el('code', null, it.vendor_sku || ''))
+      ]));
     });
-    html += '</tbody></table>';
+    out.appendChild(el('table', { class: 'grid' }, [thead, tbody]));
     if (issues.length) {
-      html += '<details class="issues"' + (issues.some(function (i) { return i.level === 'warn'; }) ? ' open' : '') + '><summary>' + issues.length + ' issue' + (issues.length === 1 ? '' : 's') + '</summary><ul>';
-      issues.forEach(function (i) { html += '<li class="' + i.level + '">Row ' + i.row + ': ' + esc(i.msg) + '</li>'; });
-      html += '</ul></details>';
+      var list = el('ul');
+      issues.forEach(function (i) { list.appendChild(el('li', { class: i.level }, 'Row ' + i.row + ': ' + i.msg)); });
+      var det = el('details', { class: 'issues' }, [el('summary', null, issues.length + ' issue' + (issues.length === 1 ? '' : 's')), list]);
+      if (issues.some(function (i) { return i.level === 'warn'; })) { det.open = true; }
+      out.appendChild(det);
     }
-    $('out').innerHTML = html;
     renderExport();
     // Hand the result to the optional quote-desk step (quote/ui.js), if loaded.
     window.__tbnLastResult = res;
