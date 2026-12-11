@@ -4,6 +4,7 @@ Free, 100% client-side tool that turns messy contractor material takeoffs (CSV/T
 ERP-ready quote lines for electrical, low-voltage and HVAC supply houses and estimators.
 
 **Live:** https://cincinnatus-management.github.io/trade-bom-normalizer/
+Related (same publisher): [UPS/FedEx Surcharge Effective-Date Checker](https://github.com/cincinnatus-management/ups-surcharge-audit) with an opt-in prepaid batch verification API (live beta).
 
 ## What it fixes
 
